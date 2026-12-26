@@ -11,20 +11,24 @@ uniform mediump sampler2DArray uDiff,uNrm;
 void layg(int l,vec2 uv,vec2 dx,vec2 dy,float far,out vec3 c,out vec3 n){vec3 k=vec3(uv,float(l));c=vec3(0);n=vec3(0);
  if(far<1.){c=textureGrad(uDiff,k,dx,dy).rgb*(1.-far);n=textureGrad(uNrm,k,dx,dy).rgb*(1.-far);}
  if(far>0.){vec3 q=vec3(uv*.23+.37,float(l));dx*=.23;dy*=.23;c+=textureGrad(uDiff,q,dx,dy).rgb*far;n+=textureGrad(uNrm,q,dx,dy).rgb*far;}}
-void tri(int l,vec3 p,vec3 gn,float s,float far,out vec3 c,out vec3 wn,out float h){vec3 b=max(pow(abs(gn),vec3(6.))-.02,0.);b/=b.x+b.y+b.z;c=vec3(0);h=0.;vec3 o=vec3(0),a,n;vec3 X=dFdx(p)*s,Y=dFdy(p)*s;
+void tri(int l,vec3 p,vec3 gn,float s,float far,out vec3 c,out vec3 wn,out float h){vec3 b=max(pow(abs(gn),vec3(6.))-.05,0.);b/=b.x+b.y+b.z;c=vec3(0);h=0.;vec3 o=vec3(0),a,n;vec3 X=dFdx(p)*s,Y=dFdy(p)*s;
  if(b.x>.03){layg(l,vec2(p.z,p.y)*s,X.zy,Y.zy,far,a,n);c+=a*b.x;h+=n.b*b.x;o+=b.x*vec3(0,n.g*2.-1.,n.r*2.-1.);}
  if(b.y>.03){layg(l,vec2(p.x,-p.z)*s,vec2(X.x,-X.z),vec2(Y.x,-Y.z),far,a,n);c+=a*b.y;h+=n.b*b.y;o+=b.y*vec3(n.r*2.-1.,0,-(n.g*2.-1.));}
  if(b.z>.03){layg(l,vec2(p.x,p.y)*s,X.xy,Y.xy,far,a,n);c+=a*b.z;h+=n.b*b.z;o+=b.z*vec3(n.r*2.-1.,n.g*2.-1.,0);}
  wn=normalize(gn+o*1.1);}`;
 
 // ---------- ground ----------
+const WEDGES = 16;
 function groundGeometry(M = 160, levels = 6) {
   const pos = [], idx = []; let base = 0;
   for (let l = 0; l < levels; l++) { const s = CELL * 2 ** l, h = M / 2, q = M / 4;
     for (let j = -h; j <= h; j++) for (let i = -h; i <= h; i++) pos.push(i * s, l, j * s);
     for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { if (l && i >= q && i < M - q && j >= q && j < M - q) continue; const a = base + j * (M + 1) + i, b = a + 1, c = a + M + 1, d = c + 1; (i + j) & 1 ? idx.push(a, c, b, b, c, d) : idx.push(a, c, d, a, d, b); }
     base += (M + 1) ** 2; }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(idx); return g;
+  // sort into a near disc and 16 wedges around it, so the ground behind the camera need not be drawn
+  const bins = Array.from({ length: WEDGES + 1 }, () => []); for (let i = 0; i < idx.length; i += 3) { let x = 0, z = 0, q = 0; for (let k = 0; k < 3; k++) { const a = idx[i + k] * 3; x += pos[a]; z += pos[a + 2]; q = Math.max(q, Math.hypot(pos[a], pos[a + 2])); } bins[q < 17 ? 0 : 1 + Math.floor((Math.atan2(x, z) / (2 * Math.PI) + 1) % 1 * WEDGES) % WEDGES].push(idx[i], idx[i + 1], idx[i + 2]); }
+  idx.length = 0; const starts = []; for (const b of bins) { starts.push(idx.length); for (const v of b) idx.push(v); } starts.push(idx.length);
+  const g = new THREE.BufferGeometry(); g.userData.starts = starts; g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(idx); return g;
 }
 function ground() {
   const uCenter = { value: new THREE.Vector2() };
@@ -43,7 +47,8 @@ function ground() {
       float mud=bi.b,tr=min(1.,bi.g+ct.b*(1.-mud)*.9);float rk=smoothstep(.2,.36,slope+(mac-.5)*.12-mud*.3+bi.a*.17*(1.-rv))*(1.-sand);
       float w1=bi.r*(1.-tr),w2=tr,w3=mud,w5=bi.a*(1.-tr*.75),w0=max(0.,1.-w1-w2-w3-w5),kk=(1.-rk)*(1.-sno)*(1.-rv)*(1.-sand);w0*=kk;w1*=kk;w2*=kk;w3*=kk;w5*=kk;float w7=sno,w8=rv*(1.-sno),w6=sand*(1.-rv)*(1.-sno);
       vec2 uv=vec2(p.x,-p.y),X=dFdx(uv),Y=dFdy(uv);vec3 c=vec3(0),n=vec3(0),lc,ln;float sum=1e-4,rg=0.,lh,lb,mudh=.5,rvh=.5;
-      #define ADD(I,W,S,NK,RG,CF) if(W>.04){layg(I,uv*S,X*S,Y*S,far,lc,ln);lh=ln.b;lb=exp2((W+lh*.55)*13.)*min(1.,(W-.04)*8.);ln=normalize(gn+vec3((ln.r*2.-1.)*NK,0,-(ln.g*2.-1.)*NK));sum+=lb;c+=(CF)*lb;n+=ln*lb;rg+=RG*lb;}
+      float cut=max(.04,max(max(max(w0,w1),max(w2,w3)),max(max(w5,w6),max(max(w7,w8),rk)))-.72);
+      #define ADD(I,W,S,NK,RG,CF) if(W>cut){layg(I,uv*S,X*S,Y*S,far,lc,ln);lh=ln.b;lb=exp2((W+lh*.55)*13.)*min(1.,(W-.04)*8.);ln=normalize(gn+vec3((ln.r*2.-1.)*NK,0,-(ln.g*2.-1.)*NK));sum+=lb;c+=(CF)*lb;n+=ln*lb;rg+=RG*lb;}
       ADD(0,w0,.36,1.1,.96,lc)
       ADD(1,w1,.42,1.1,.93,lc)
       ADD(2,w2,.27,1.1,.93,lc)
@@ -52,7 +57,7 @@ function ground() {
       ADD(6,w6,.13,1.5,.92,lc*vec3(1.75,1.3,.86)*(.86+.3*mac))
       ADD(7,w7,.24,1.1,.7,min(lc*vec3(2.,2.06,2.16),vec3(.86)))
       if(w8>.04){ADD(8,w8,.42,1.1,.8,lc*1.15)rvh=lh;}
-      if(rk>.04){tri(4,vWP,gn,.17,far,lc,ln,lh);lb=exp2((rk+lh*.55)*13.)*min(1.,(rk-.04)*8.);sum+=lb;c+=lc*lb;n+=ln*lb;rg+=.84*lb;}
+      if(rk>cut){tri(4,vWP,gn,.17,far,lc,ln,lh);lb=exp2((rk+lh*.55)*13.)*min(1.,(rk-.04)*8.);sum+=lb;c+=lc*lb;n+=ln*lb;rg+=.84*lb;}
       if(n==vec3(0))n=gn;
       c/=sum;n=normalize(n);rg/=sum;
       c*=mix(mix(.72,1.22,mac),1.,max(sno,sand));float gr=w0;c=mix(c,c*vec3(.5,.62,.34)+vec3(.003,.008,.001),gr);
@@ -64,8 +69,13 @@ function ground() {
       diffuseColor.rgb=c;gN=n;gR=rg;}`,
     fRough: 'roughnessFactor=gR;', fNormal: 'normal=normalize((viewMatrix*vec4(gN,0.)).xyz);'
   });
-  const mesh = new THREE.Mesh(groundGeometry(), m); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.renderOrder = .5; // last of the solid things, so hidden ground costs nothing
+  const mesh = new THREE.Mesh(groundGeometry(), [m]); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.renderOrder = .5; // last of the solid things, so hidden ground costs nothing
   mesh.follow = p => { const s = CELL * 32; uCenter.value.set(Math.round((p.x + HALF) / s) * s - HALF, Math.round((p.z + HALF) / s) * s - HALF); };
+  const d = new THREE.Vector3(), g = mesh.geometry, st = g.userData.starts, total = st[WEDGES + 1]; g.addGroup(0, total, 0);
+  mesh.cull = cam => { cam.getWorldDirection(d); g.clearGroups(); const hl = Math.hypot(d.x, d.z); if (hl < .75) return g.addGroup(0, total, 0);
+    const lim = Math.cos(Math.min(3, Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect / hl) + .2)), cx = cam.position.x - uCenter.value.x, cz = cam.position.z - uCenter.value.y; let from = 0; g.addGroup(0, st[1], 0);
+    for (let w = 0; w <= WEDGES; w++) { let see = false; if (w < WEDGES) for (let e = 0; e < 3 && !see; e++) { const a = (w + e / 2) / WEDGES * 2 * Math.PI, x = Math.sin(a), z = Math.cos(a); for (const q of [14, 20, 32, 60, 140, 700]) { const X = x * q - cx, Z = z * q - cz, l = Math.hypot(X, Z); if (l < 5 || (X * d.x + Z * d.z) / (l * hl) > lim) { see = true; break; } } }
+      if (see) { if (!from) from = w + 1; } else if (from) { g.addGroup(st[from], st[w + 1] - st[from], 0); from = 0; } } };
   return mesh;
 }
 // ---------- distant mountains ----------
@@ -146,11 +156,15 @@ function carpet({ side, step, geo, mat, key, h0, h1, dens, thresh }) {
 }
 function tuft(w, planes, bend = 0) { const l = []; for (let i = 0; i < planes; i++) { const p = new THREE.PlaneGeometry(w, 1, 1, 2); p.translate(0, .5, 0); const u = p.attributes.uv; for (let k = 0; k < u.count; k++) u.setY(k, 1 - u.getY(k)); if (bend) p.rotateX(bend); p.rotateY(i * Math.PI / planes + .3); l.push(p); } return mergeGeometries(l); }
 // ---------- water ----------
+// three octaves of waves, worked out once and stored as slope and height; repeats every 29 m
+const waveMap = () => { const N = 512, L = 32, r = T.rng(909), a = new Uint16Array(N * N * 4), h = [32, 64, 128].map(n => Float32Array.from({ length: n * n }, r)), H = THREE.DataUtils.toHalfFloat, S = t => t * t * (3 - 2 * t), D = t => 6 * t * (1 - t);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let gx = 0, gz = 0, s = 0; for (let o = 0; o < 3; o++) { const n = L << o, x = i / N * n, z = j / N * n, X = Math.floor(x), Z = Math.floor(z), u = x - X, v = z - Z, g = h[o], X1 = (X + 1) % n, Z1 = (Z + 1) % n, A = g[Z * n + X], B = g[Z * n + X1], C = g[Z1 * n + X], E = g[Z1 * n + X1], su = S(u), sv = S(v), top = A + (B - A) * su, bot = C + (E - C) * su; gx += ((B - A) * (1 - sv) + (E - C) * sv) * D(u) * .05; gz += (bot - top) * D(v) * .05; s += (top + (bot - top) * sv) / (o + 1); } const k = (j * N + i) * 4; a[k] = H(gx); a[k + 1] = H(gz); a[k + 2] = H(s / 1.83); a[k + 3] = H(1); }
+  const t = new THREE.DataTexture(a, N, N, THREE.RGBAFormat, THREE.HalfFloatType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t; };
 const WT = { uTint: { value: new THREE.Color() }, uClear: { value: 1 } };
 function water() {
-  const m = patch(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .05, metalness: 0, transparent: true, envMapIntensity: 1.5 }), { key: 'water', uniforms: { uRip: { value: rip }, ...WT }, fPars: `uniform vec4 uRip[6];uniform vec3 uTint;uniform float uClear;float foam_=0.;
+  const m = patch(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .05, metalness: 0, transparent: true, envMapIntensity: 1.5 }), { key: 'water', uniforms: { uRip: { value: rip }, uWave: { value: waveMap() }, ...WT }, fPars: `uniform vec4 uRip[6];uniform vec3 uTint;uniform float uClear;float foam_=0.;
      vec2 flow_(vec2 p){float k=16./62.*cos(p.x/62.+.6)+6./23.*cos(p.x/23.);return normalize(vec2(1.,k));}
-     vec3 wave_(vec2 q){vec2 g=vec2(0);float s=0.;for(int i=0;i<3;i++){float f=1.1*exp2(float(i));vec2 u=q*f;float e=.06,c=vnp(u);g+=vec2(vnp(u+vec2(e,0))-c,vnp(u+vec2(0,e))-c)/e*.05;s+=c/float(i+1);}return vec3(g,s/1.83);}`,
+     uniform sampler2D uWave;vec3 wave_(vec2 q){return texture2D(uWave,q*(1.1/32.)).rgb;}`,
     fMap: `float dp_=uWater-hBi(vWP.xz);if(dp_<=0.)discard;diffuseColor.rgb=uTint;diffuseColor.a=smoothstep(0.,uClear,dp_)*.9+.05;
      vec2 wn_=vec2(0);if(uMapK>.5){vec2 p=vWP.xz,fd=flow_(p),sd=vec2(-fd.y,fd.x);float rz=-95.+16.*sin(p.x/62.+.6)+6.*sin(p.x/23.),off=p.y-rz,sp=2.3*(1.-.55*smoothstep(3.,12.,abs(off)));vec2 q=vec2(p.x*1.06,off);
       vec3 A=wave_(vec2((q.x-uTime*2.2)*.5,q.y)+vn(q*.35)*.8),B=wave_(vec2((q.x-uTime*1.5)*.62+9.,q.y*1.15+31.)),W=(A+B)*.5;wn_=(fd*W.x*.5+sd*W.y)*1.15;
@@ -206,7 +220,7 @@ export function buildWorld(renderer, scene, tex) {
   const mkGrass = (side) => carpet({ side, step: .4, geo: tuft(.75, 3), mat: blade(bladeTexture(0)), key: 'grass' + side, h0: '.2', h1: '.62', dens: 'L.b', thresh: '1.35' });
   w.setGrass = side => { if (w.grass) { scene.remove(w.grass); w.grass.material.dispose(); w.grass = null; } if (side) scene.add(w.grass = mkGrass(side)); };
   scene.add(w.fern = carpet({ side: 46, step: 1.5, geo: tuft(1.25, 3, .25), mat: blade(bladeTexture(1)), key: 'fern', h0: '.4', h1: '.95', dens: '(L.b*.35+bb.r*.55)*(1.-bb.g)*(1.-bb.b)*(1.-bb.a)', thresh: '.7' }));
-  scene.add(w.peb = carpet({ side: 40, step: 1.05, geo: rockGeos(1)[1], mat: new THREE.MeshStandardMaterial({ roughness: .9 }), key: 'peb', h0: '.03', h1: '.13', dens: '(bb.a*.9+bb.g*.28)*(1.-bb.b)', thresh: '1.' }));
+  scene.add(w.peb = carpet({ side: 40, step: 1.05, geo: rockGeos(0)[1], mat: new THREE.MeshStandardMaterial({ roughness: .9 }), key: 'peb', h0: '.03', h1: '.13', dens: '(bb.a*.9+bb.g*.28)*(1.-bb.b)', thresh: '1.' }));
   w.water = water(); scene.add(w.water); w.snowfall = drift(5200, [44, 22, 44], [1.6, -1.9, .7], 15, [1, 1, 1.05]); w.sandblow = drift(1500, [40, 9, 40], [10, -.35, 4.5], 9, [1.25, .95, .62]); scene.add(w.snowfall, w.sandblow); w.sky = sky(); w.sky.renderOrder = .8; scene.add(w.sky);
   const d = new THREE.Vector3(); let near = 48;
   w.rocksUpdate = cam => { cam.getWorldDirection(d); const a = [0, 0, 0, 0], b = [0, 0, 0, 0], p = cam.position, hl = Math.hypot(d.x, d.z) || 1, lim = Math.cos(Math.min(1.5, cam.fov * Math.PI / 360 * cam.aspect * 1.25 + .15));

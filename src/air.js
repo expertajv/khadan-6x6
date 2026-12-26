@@ -34,7 +34,7 @@ gl_FragColor=vec4(min(o,vec3(30.)),1.);}`, { ...U, ...LAMP, uPl: PLUME, tDep: { 
     this.soft = mat(`uniform sampler2D tA,tDep;uniform vec2 px,uNF;varying vec2 v;float z(vec2 p){float d=texture2D(tDep,p).r;return uNF.x*uNF.y/(uNF.y-d*(uNF.y-uNF.x));}
 void main(){float z0=z(v),n=0.;vec3 c=vec3(0.);for(int y=0;y<5;y++)for(int x=0;x<5;x++){vec2 p=v+vec2(float(x)-2.,float(y)-2.)*px;float k=max(0.,1.-abs(min(z(p),90.)-min(z0,90.))/(.35+min(z0,90.)*.12))+1e-4;c+=texture2D(tA,p).rgb*k;n+=k;}gl_FragColor=vec4(c/n,1.);}`, { tA: { value: null }, tDep: { value: null }, px: { value: new THREE.Vector2() }, uNF: { value: new THREE.Vector2() } });
   }
-  setSize(w, h) { const a = Math.max(2, w >> 2), b = Math.max(2, h >> 2); this.a.setSize(a, b); this.b.setSize(a, b); }
+  setSize(w, h) { const a = Math.max(2, Math.round(w / 5)), b = Math.max(2, Math.round(h / 5)); this.a.setSize(a, b); this.b.setSize(a, b); }
   time(name) { this.k = STRENGTH[name] ?? 1; }
   // read lamp positions from the truck after it has been placed for this frame
   aim(model) {

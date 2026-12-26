@@ -17,7 +17,7 @@ import { Run, results, boardHTML } from './missions.js';
 
 const $ = id => document.getElementById(id), { clamp, lerp, sample, P, H } = T;
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('khadan-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('khadan-' + k, JSON.stringify(v)); } catch { } } };
-const QUAL = { Low: { dpr: .85, grass: 0, near: 30, sh: 1024, aa: 0, bloom: 0, ao: 0, tex: 512, beams: 0, bits: .55 }, Medium: { dpr: 1.1, grass: 110, near: 46, sh: 2048, aa: 2, bloom: 1, ao: 0, beams: 10, bits: .9 }, High: { dpr: 1.5, grass: 160, near: 64, sh: 2048, aa: 4, bloom: 1, ao: 0, beams: 14, bits: 1.15 }, Ultra: { dpr: 2, grass: 190, near: 80, sh: 4096, aa: 4, bloom: 1, ao: 0, beams: 22, bits: 1.3 } };
+const QUAL = { Low: { dpr: .85, grass: 0, near: 30, sh: 1024, aa: 0, bloom: 0, ao: 0, tex: 512, beams: 0, bits: .55 }, Medium: { dpr: 1.1, grass: 110, near: 46, sh: 2048, aa: 2, bloom: 1, ao: 0, beams: 8, bits: .9 }, High: { dpr: 1.5, grass: 160, near: 64, sh: 2048, aa: 4, bloom: 1, ao: 0, beams: 14, bits: 1.15 }, Ultra: { dpr: 2, grass: 190, near: 80, sh: 4096, aa: 4, bloom: 1, ao: 0, beams: 22, bits: 1.3 } };
 const coarse = matchMedia('(pointer:coarse)').matches;
 const S = { quality: store.get('quality', coarse ? 'Low' : 'Medium'), time: store.get('time', 'Golden'), build: clean(store.get('build', { paint: COLORS[store.get('paint', 0)]?.[1] })), sound: store.get('sound', true), lamp: 0, cam: 0, state: 'load', t: 0, cp: 0, timed: true, recov: 0, best: null, fps: false, map: store.get('map', 'valley'), rep: 0, mode: store.get('mode', 'career') === 'free' ? 'free' : 'career', mission: null, dmg: store.get('damage', 'Full') }; if (!LEVELS.includes(S.dmg)) S.dmg = 'Full'; if (!T.MAPS[S.map]) S.map = 'valley'; const fleet = store.get('fleet', {}) || {}, bestKey = () => S.map === 'valley' ? 'best' : 'best-' + S.map;
 S.beams = store.get('beams', true); if (!QUAL[S.quality]) S.quality = 'Medium'; if (!TIMES[S.time]) S.time = 'Golden';
@@ -70,7 +70,7 @@ function closeGarage() {
   S.state = 'start'; if (S.mode === 'career') { size(); return openBoard(); } if (b.from === 'start') $('start').hidden = false; S.begin(); size();
 }
 function garageFrame(dt) {
-  composer.noGlow = true; const tgt = truck.rest(); G.v += ((tgt - G.q) * 60 - G.v * 9) * dt; G.q += G.v * dt; truck.pose(G.q, .38); model.sync(truck); model.driver.update(dt, truck, false); model.lights(0, false, false); if (G.view.fov) { // the camera sits inside, measured from the driver's eyes
+  composer.noGlow = true; const tgt = truck.rest(); G.v += ((tgt - G.q) * 60 - G.v * 9) * dt; G.q += G.v * dt; truck.pose(G.q, .38); model.sync(truck); model.driver.far(false); model.driver.update(dt, truck, false); model.lights(0, false, false); if (G.view.fov) { // the camera sits inside, measured from the driver's eyes
     const v = G.view, tall = cam.aspect < 1, e = model.driver.eye(eye), b = v.to, y = drag.yaw, q = v.at.map((n, i) => n - b[i]), D = Math.hypot(q[0], q[2]) * clamp(drag.zoom, .6, 1.25), a = Math.atan2(q[0], q[2]) + clamp(y, -1.1, 1.1); look.set(e.x + b[0], e.y + b[1], e.z + b[2]); cam.position.set(look.x + Math.sin(a) * D, look.y + q[1] + clamp(drag.pitch, -.3, .5) * .5, look.z + Math.cos(a) * D); model.body.updateWorldMatrix(true, false); cam.position.applyMatrix4(model.body.matrixWorld); look.applyMatrix4(model.body.matrixWorld); cam.up.set(0, 1, 0); cam.lookAt(look); cam.fov = tall ? v.fov * 1.15 : v.fov; cam.near = .03; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); model.mats.glass.visible = false; model.screen(dt, truck, .1); renderer.info.reset(); composer.render(); model.mats.glass.visible = true; return; }
   const vc = truck.veh.cam ** .9, v = G.view, k = 1 - Math.exp(-dt * 4.5), tall = cam.aspect < 1; G.yaw += (v[0] - G.yaw) * k; G.el += (v[1] - G.el) * k; G.d += (v[2] - G.d) * k; G.y += (v[3] - G.y) * k; G.z += ((v[4] || 0) - G.z) * k;
   const a = G.yaw + drag.yaw, e = clamp(G.el + drag.pitch, -.06, 1.2), d = Math.min(7.5 / Math.max(.45, Math.cos(e) * Math.max(Math.abs(Math.sin(a)), Math.abs(Math.cos(a)))), G.d * drag.zoom * vc * (tall ? 1.7 : 1)); look.set(0, G.y * vc + (truck.R - truck.veh.R0) + S.build.lift / 200, G.z * vc); cam.position.set(clamp(look.x + Math.sin(a) * Math.cos(e) * d, -7.6, 7.6), clamp(look.y + Math.sin(e) * d, .22, 4.6), clamp(look.z + Math.cos(a) * Math.cos(e) * d, -7.6, 7.6)); cam.lookAt(look); const f = tall ? 52 : 44 + Math.max(0, vc - 1) * 26; if (cam.fov !== f || cam.near !== .1) { cam.fov = f; cam.near = .1; cam.updateProjectionMatrix(); } cam.updateMatrixWorld(); renderer.info.reset(); composer.render();
@@ -193,7 +193,7 @@ function hud() {
   const deg = a => Math.round(a * 57.3), tilt = Math.abs(truck.roll) > .5; r.fillStyle = tilt ? '#ff6a4c' : '#f2ebdc'; r.fillText(`Tilt ${Math.abs(deg(truck.roll))}°`, 80, 330); r.fillStyle = '#f2ebdc'; r.fillText(`${truck.pitch >= 0 ? 'Climb' : 'Descent'} ${Math.abs(deg(truck.pitch))}°`, 210, 330);
 }
 // ---------- loop ----------
-let last = 0, frames = 0, fT = 0, late = 0, flipT = 0, steady = 0, ceil = 1, hold = 5, raised = 0, fpsT = 0, fpsN = 0;
+let last = 0, frames = 0, fT = 0, late = 0, strikes = 0, flipT = 0, steady = 0, ceil = 1, hold = 5, raised = 0, fpsT = 0, fpsN = 0;
 function tick(now) {
   requestAnimationFrame(tick); const real = (now - last) / 1000 || .016; last = now; pace(real); frame(Math.min(.05, real));
 }
@@ -202,8 +202,10 @@ function pace(real) {
   if (S.fps) { fpsT += real; fpsN++; if (fpsT > .5) { set('cpn', `${(fpsN / fpsT).toFixed(0)} fps · ${(scale * 100).toFixed(0)}% picture`); fpsT = fpsN = 0; } }
   if (real > .25 || S.fix || S.state === 'load') { fT = frames = late = 0; return; } fT += real; frames++; if (real > .0195) late++; if (fT < .6) return;
   const ms = fT / frames * 1000, bad = late / frames; fT = frames = late = 0; const low = coarse ? .5 : .55; raised += .6;
-  if (ms > 17.6 && bad > .15) { steady = 0; if (scale > low) { if (raised < 3) { ceil = Math.max(low, scale - .05); hold = Math.min(60, hold * 2); } scale = Math.max(low, scale - Math.min(.15, Math.max(.05, (1 - Math.sqrt(16.2 / ms)) * scale * .8))); raised = 9; rescale(); } }
-  else if (bad < .06 && scale < 1 && (steady += .6) > (scale < ceil - .01 ? 3 : hold)) { steady = 0; scale = Math.min(1, scale + .05); raised = 0; rescale(); }
+  // two bad readings in a row, or one that is clearly too slow: a single hiccup from another program should not blur the picture
+  const slow = ms > 16.95 && bad > .03; strikes = slow ? strikes + (ms > 18.5 ? 2 : 1) : 0;
+  if (strikes > 1) { strikes = steady = 0; if (scale > low) { if (raised < 3) { ceil = Math.max(low, scale - .05); hold = Math.min(60, hold * 2); } scale = Math.max(low, scale - clamp((1 - Math.sqrt(15.4 / ms)) * scale, .05, .16)); raised = 9; rescale(); } }
+  else if (!slow && scale < 1 && (steady += .6) > (scale < ceil - .01 ? 3 : hold)) { steady = 0; scale = Math.min(1, scale + .05); raised = 0; rescale(); }
 }
 function frame(dt) {
   if (S.state === 'load') return; if (S.state === 'garage') { U.uTime.value += dt; return garageFrame(dt); }
@@ -215,9 +217,9 @@ function frame(dt) {
     if (truck.m[4] < .25 && Math.abs(truck.speed) < 1) { flipT += dt; if (flipT > 1.5) msg('Rolled over. Press R to recover', .5); } else flipT = 0; if (truck.flood > 1) msg('Engine drowned. Press R to recover', .5); }
   { const c = center(), z = T.zoneAt(c[0], c[2]), k = 1 - Math.exp(-dt * .8); wx[0] += (z[0] - wx[0]) * k; wx[1] += (z[1] - wx[1]) * k; world.weather(wx[0], wx[1]); ropeUpdate(); }
   if (msgT > 0 && (msgT -= dt) <= 0) $('msg').classList.remove('on');
-  model.sync(truck); { const fp = S.cam === 1 && play || S.cam === 1 && S.state === 'menu'; model.driver.update(dt, truck, fp); model.screen.show(fp); if (fp) model.screen(dt, truck, S.build.mud / 100); } model.lights(S.lamp, truck.input.brake > .1 && !truck.reverse || truck.input.hand, truck.reverse); if (composer.beams) composer.beams.aim(model); cameraUpdate(dt);
+  model.sync(truck); { const fp = S.cam === 1 && play || S.cam === 1 && S.state === 'menu'; model.driver.far(!fp && S.state !== 'start'); model.driver.update(dt, truck, fp); model.screen.show(fp); if (fp) model.screen(dt, truck, S.build.mud / 100); } model.lights(S.lamp, truck.input.brake > .1 && !truck.reverse || truck.input.hand, truck.reverse); if (composer.beams) composer.beams.aim(model); cameraUpdate(dt);
   const c = center(); U.uUGp.value.set(c[0], c[2], ...(h => [Math.sin(h), Math.cos(h)])(Math.atan2(truck.m[2], truck.m[8]))); U.uFocus.value.copy(S.cam === 3 && play ? look : cam.position).lerp(v1.set(...c), .55); v1.set(...c); world.ground.follow(U.uFocus.value); world.followSun(v1); uploadDirty(renderer);
-  if (frameN++ % 4 === 0) { world.forest.update(cam, dt * 4); world.rocksUpdate(cam); } if (play && frameN % 3 === 0) hud(); if (play && frameN % 2 === 0) sound.update(dt * 2, truck, S.cam === 1, S.time !== 'Night'); renderer.info.reset(); composer.render();
+  world.ground.cull(cam); if (frameN++ % 4 === 0) { world.forest.update(cam, dt * 4); world.rocksUpdate(cam); } if (play && frameN % 3 === 0) hud(); if (play && frameN % 2 === 0) sound.update(dt * 2, truck, S.cam === 1, S.time !== 'Night'); renderer.info.reset(); composer.render();
 }
 const wx = [0, 0]; let rope, stake; const rm = new THREE.Matrix4(), rq = new THREE.Quaternion(), ra = new THREE.Vector3(), rb = new THREE.Vector3(), rs = new THREE.Vector3(), rup = new THREE.Vector3(0, 1, 0);
 function ropeUpdate() { // winch rope with a little sag until it is loaded

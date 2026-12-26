@@ -59,7 +59,8 @@ function skull(x, y, z) { // unit direction -> point on the face; y up, z forwar
   return [X, Y + .168, Z + .012];
 }
 function headGeo(shell = null) { const A = 120, B = 92, P = [], I = [], idx = []; for (let i = 0; i <= B; i++) { const v = i / B, ph = v * PI, y = Math.cos(ph), r = Math.sin(ph); for (let j = 0; j <= A; j++) { let a = j / A * 2 * PI; a = a - .42 * Math.sin(a); const x = Math.sin(a) * r, z = Math.cos(a) * r, p = skull(x, y, z); if (shell) { const k = shell(p, x, y, z); const l = Math.hypot(x, y, z); p[0] += x / l * k; p[1] += y / l * k; p[2] += z / l * k; } P.push(...p); I.push(.5, 0, 0); } }
-  for (let i = 0; i < B; i++) for (let j = 0; j < A; j++) { const a = i * (A + 1) + j, b = a + A + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(idx); g.computeVertexNormals(); const n = g.attributes.normal; for (let i = 0; i <= B; i++) { const a = i * (A + 1), b = a + A, x = n.getX(a) + n.getX(b), y = n.getY(a) + n.getY(b), z = n.getZ(a) + n.getZ(b), l = Math.hypot(x, y, z) || 1; n.setXYZ(a, x / l, y / l, z / l); n.setXYZ(b, x / l, y / l, z / l); } return plain(g); }
+  for (let i = 0; i < B; i++) for (let j = 0; j < A; j++) { const a = i * (A + 1) + j, b = a + A + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(idx); g.computeVertexNormals(); const n = g.attributes.normal; for (let i = 0; i <= B; i++) { const a = i * (A + 1), b = a + A, x = n.getX(a) + n.getX(b), y = n.getY(a) + n.getY(b), z = n.getZ(a) + n.getZ(b), l = Math.hypot(x, y, z) || 1; n.setXYZ(a, x / l, y / l, z / l); n.setXYZ(b, x / l, y / l, z / l); }
+  const lo = []; for (let i = 0; i < B; i += 4) for (let j = 0; j < A; j += 4) { const a = i * (A + 1) + j, b = a + 4 * (A + 1); lo.push(a, b, a + 4, a + 4, b, b + 4); } const o = plain(g); o.userData.lo = new THREE.BufferAttribute(new Uint16Array(lo), 1); return o; }
 const hairline = (p, long) => { const y = p[1] - .168, z = p[2], front = ss(.02, .05, z), side = ss(.03, .05, Math.abs(p[0])); const line = lerp(long ? -.075 : -.045, .058, front) - side * front * .03 + (z > -.01 && z < .035 && !long ? .02 : 0); return ss(line - .004, line + .01, y); };
 
 export function makeDriver(body, sw, veh) {
@@ -138,6 +139,8 @@ export function makeDriver(body, sw, veh) {
 
   return {
     root, head, lever, sway,
+    // seen from outside the driver is a few dozen pixels tall: a coarser head, and only the big shapes cast shadows
+    far(on) { if (this.isFar === on) return; this.isFar = on; root.traverse(o => { if (!o.isMesh) return; const u = o.userData, g = o.geometry; u.cast ??= o.castShadow; if (g.userData.lo) { g.userData.hi ??= g.index; g.setIndex(on ? g.userData.lo : g.userData.hi); } o.castShadow = u.cast && (!on || !!g.userData.lo || o.material === M.coat && (g.index?.count || 0) > 9000); }); },
     colors(c) { const P = c.look || {}; M.coat.color.set(P.coat); M.jean.color.set(P.pants); GL.uGlove.value = P.glove; GL.uGloveC.value.set(P.gloveC); GL.uSkin.value.set(P.skin); GL.uHair.value.set(P.hair); GL.uBeard.value = P.beard; M.hat.color.set(P.hatC); M.shell.color.set(P.hatC); for (const k in wear) wear[k].visible = k === P.head || (k === 'short' && (P.head === 'cap' || P.head === 'hat' || P.head === 'beanie') && false); specs.visible = P.glasses && P.head !== 'helmet'; },
     eye(out) { return torso.localToWorld(out.set(0, .682, .045)).applyMatrix4(inv); },
     horn() { S.horn = 1; return start(arms[0], 'horn'); },

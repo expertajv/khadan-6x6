@@ -3,6 +3,7 @@
 import puppeteer from 'npm:puppeteer-core@23.10.0';
 const [q = 'Medium', at = '200', mode = 'full', map = 'valley'] = Deno.args, prof = await Deno.makeTempDir();
 const b = await puppeteer.launch({ executablePath: '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser', headless: true, userDataDir: prof, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required'], defaultViewport: { width: 1440, height: 800, deviceScaleFactor: 2 } });
+addEventListener('unhandledrejection', e => { console.log('FAILED', e.reason); b.process()?.kill('SIGKILL'); Deno.exit(1); }); // never leave a hidden browser behind
 setTimeout(() => { console.log('TIME LIMIT'); b.process()?.kill('SIGKILL'); Deno.exit(1); }, 58000);
 const p = await b.newPage(); p.on('pageerror', e => console.log('PAGEERR', String(e.stack || e).slice(0, 500))); p.on('console', m => { if (m.type() === 'error' || m.text().startsWith('>')) console.log(m.text().slice(0, 900)); });
 await p.evaluateOnNewDocument(m => { localStorage.setItem('khadan-mode', '"free"'); localStorage.setItem('khadan-map', JSON.stringify(m)); }, map);
