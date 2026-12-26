@@ -3,7 +3,7 @@ import puppeteer from 'npm:puppeteer-core@23.10.0';
 const [out, mode = 'free'] = Deno.args, prof = await Deno.makeTempDir();
 const b = await puppeteer.launch({ executablePath: '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser', headless: true, userDataDir: prof, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required'], defaultViewport: { width: 1440, height: 800, deviceScaleFactor: 1 } });
 addEventListener('unhandledrejection', e => { console.log('FAILED', e.reason); b.process()?.kill('SIGKILL'); Deno.exit(1); }); // never leave a hidden browser behind
-setTimeout(() => { console.log('TIME LIMIT'); b.process()?.kill('SIGKILL'); Deno.exit(1); }, 56000);
+setTimeout(() => { console.log('TIME LIMIT'); b.process()?.kill('SIGKILL'); Deno.exit(1); }, 108000);
 const p = await b.newPage(); await p.evaluateOnNewDocument(m => localStorage.setItem('khadan-mode', JSON.stringify(m)), mode); p.on('pageerror', e => console.log('PAGEERR', String(e.stack || e).slice(0, 600))); p.on('console', m => { if (m.type() === 'error') console.log('ERR', m.text().slice(0, 500)); });
 await p.goto('http://localhost:8790/'); await p.waitForFunction(() => !document.getElementById('go').disabled, { timeout: 40000 }); await p.click('#gar'); await new Promise(r => setTimeout(r, 900));
 let n = 0; const shot = async t => p.screenshot({ path: `${out}/${mode}_${String(n++).padStart(2, '0')}_${t}.jpg`, type: 'jpeg', quality: 80 });

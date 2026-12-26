@@ -3,6 +3,8 @@
 import { P, H, sample, isRock, bioAt, bio2At, clamp, lerp, ss, carve, track, treesNear, dug, N, CELL, HALF, waterLevel, flowAt, trees, rocks } from './terrain.js';
 import { derive, DEFAULT } from './build.js';
 const GEARS = [4.7, 2.85, 1.85, 1.32, 1, .76], REV = -4.3, FINAL = 3.75, LOW = 2.9;
+// the manual box has no torque converter to multiply its pull, so its low gears are shorter
+const MGEARS = [6.7, 3.9, 2.35, 1.5, 1, .76], MREV = -6.2;
 const ANG = []; for (let a = -104; a <= 104; a += 13) ANG.push([Math.sin(a * Math.PI / 180), Math.cos(a * Math.PI / 180)]);
 const WID = [-.14, 0, .14];
 
@@ -12,6 +14,7 @@ export class Truck {
     this.p = [0, 0, 0]; this.q = [0, 0, 0, 1]; this.v = [0, 0, 0]; this.w = [0, 0, 0]; this.m = new Float64Array(9);
     this.pressure = 1.8; this.low = false; this.lock = []; this.winch = null; this.wind = 0; this.center = true; this.assist = true;
     this.rpm = 750; this.gear = 1; this.shiftT = 0; this.steer = 0; this.load = 0; this.impact = 0; this.scrape = 0; this.scrapeAt = null; this.speed = 0; this.flood = 0; this.ext = []; this.towed = false; this.other = null; this.health = 1; this.boost = 0; this.btemp = 20; this.bheat = 0; this.etemp = 88; this.abs = false; this.twist = 0; this.airT = 0; this.vair = 0; this.landed = 0; this.hits = []; this.hcd = []; this.clock = 0; this.calm = .6;
+    this.box = 'auto'; this.clutch = 0; this.pedal = 0; this.bite = 0; this.ct = 0; this.stalled = false; // box: auto, manual (clutch works itself) or clutch
     this.input = { throttle: 0, brake: 0, steer: 0, hand: false }; this.reverse = false;
     this.apply(derive(DEFAULT));
   }
@@ -27,7 +30,7 @@ export class Truck {
   place(x, z, yaw) {
     let y = -1e9; for (const w of this.wheels) { const c = Math.cos(yaw), s = Math.sin(yaw); y = Math.max(y, sample(P, x + c * w.x + s * w.z, z - s * w.x + c * w.z)); }
     this.q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]; this.rot(); const m = this.m, c = this.com;
-    this.p = [x + m[2] * c[2], y + c[1] + this.lift + this.R - this.veh.R0 + .12, z + m[8] * c[2]]; this.v = [0, 0, 0]; this.w = [0, 0, 0]; this.flood = 0; this.winch = null; this.reverse = false; this.gear = 1; this.airT = this.landed = this.twist = 0; this.hits.length = 0; this.calm = this.clock + .6;
+    this.p = [x + m[2] * c[2], y + c[1] + this.lift + this.R - this.veh.R0 + .12, z + m[8] * c[2]]; this.v = [0, 0, 0]; this.w = [0, 0, 0]; this.flood = 0; this.winch = null; this.reverse = false; this.gear = this.box === 'clutch' ? 0 : 1; this.stalled = false; this.rpm = Math.max(this.rpm, 750); this.bite = this.ct = this.shiftT = 0; this.airT = this.landed = this.twist = 0; this.hits.length = 0; this.calm = this.clock + .6;
     for (const w of this.wheels) { w.q = this.veh.R0 - .05 - this.lift; w.dq = w.w = w.dl = w.ds = 0; }
   }
   pose(q, steer) { // stand still on a flat floor at the origin, for the garage
@@ -48,29 +51,48 @@ export class Truck {
       else if (!w.rock && mv > .05) track(w.cx, w.cz, (3 + slip * 5) * mv, 0);
     }
   }
+  setBox(b) { this.box = b; this.reverse = false; this.gear = b === 'clutch' && Math.abs(this.speed) < 2 ? 0 : Math.max(1, this.gear); this.stalled = false; this.rpm = Math.max(this.rpm, 750); this.bite = this.ct = this.shiftT = 0; }
+  // manual shift, one step up or down through R N 1 2 3 4 5 6; returns why not, or nothing when it worked
+  shift(d) {
+    const at = this.reverse ? -1 : this.gear, to = clamp(at + d, -1, 6); if (to === at) return 'end';
+    if (this.box === 'clutch' && to !== 0 && this.pedal < .6 && !this.stalled) return 'clutch';
+    if (to === -1 && this.speed > 1.2 || to === 1 && this.speed < -1.2) return 'moving';
+    if (to > 0 && this.speed > 0 && this.speed / this.R * MGEARS[to - 1] * (this.low ? LOW : 1) * FINAL * this.fin * 9.549 > 5500) return 'fast';
+    this.reverse = to < 0; this.gear = to < 0 ? 1 : to; this.shiftT = .32;
+  }
+  ignite() { if (!this.stalled || this.flood > 1) return false; if (this.gear && this.pedal < .6) return 'clutch'; this.stalled = false; this.rpm = 850; return true; }
   drive(h) {
-    const I = this.input, n = this.wheels.length, sc = this.sc, es = this.veh.eng, fwd = this.speed; let thr = I.throttle, brk = I.brake;
-    if (!this.reverse && brk > .1 && fwd < .5 && thr < .1) this.reverse = true;
+    const I = this.input, n = this.wheels.length, sc = this.sc, es = this.veh.eng, fwd = this.speed; let thr = I.throttle, brk = I.brake; const man = this.box !== 'auto', foot = this.box === 'clutch';
+    if (man) { if (this.stalled) thr = 0; } else { if (!this.reverse && brk > .1 && fwd < .5 && thr < .1) this.reverse = true;
     if (this.reverse && thr > .1 && fwd > -.5) this.reverse = false;
-    if (this.reverse) [thr, brk] = [brk, thr];
+    if (this.reverse) [thr, brk] = [brk, thr]; }
     if (this.flood > 1) thr = 0; if (this.towed) thr = brk = 0; for (const w of this.wheels) if (w.off) w.w = this.wheels[w.a * 2 + (w.side > 0 ? 1 : 0)].w;
     let avg = 0; for (const w of this.wheels) avg += w.w / n;
-    const tr = (this.low ? LOW : 1) * FINAL * this.fin, ratio = this.reverse ? REV * tr : GEARS[this.gear - 1] * tr, tw = Math.max(0, avg * ratio) * 9.549;
+    const tr = (this.low ? LOW : 1) * FINAL * this.fin, ratio = man ? (this.reverse ? MREV : this.gear ? MGEARS[this.gear - 1] : 0) * tr : this.reverse ? REV * tr : GEARS[this.gear - 1] * tr, tw = Math.max(0, avg * ratio) * 9.549;
     this.shiftT -= h;
-    if (!this.reverse && this.shiftT < 0) { const up = 2600 + thr * 2000, dn = 1150 + thr * 1100;
+    if (man) { // the pedal: quick to press, slow to let out; without a pedal the clutch follows the engine and opens for each shift
+      const c = foot ? this.clutch : 0; this.pedal = clamp(this.pedal + clamp(c - this.pedal, -1.7 * h, 9 * h), 0, 1);
+      const want = !this.gear ? 0 : foot ? ss(.72, .12, this.pedal) : this.shiftT > 0 ? 0 : Math.max(ss(680, 1500, this.rpm), ss(620, 900, tw)); this.bite += clamp(want - this.bite, -14 * h, (foot ? 14 : 4.5) * h);
+      if (!foot && this.shiftT > 0) thr = tw > this.rpm + 80 && tw < 5200 ? .7 : 0; } // lift for an upshift, blip for a downshift
+    else if (!this.reverse && this.shiftT < 0) { const up = 2600 + thr * 2000, dn = 1150 + thr * 1100;
       if (this.rpm > up && tw > up * .82 && this.gear < 6) { this.gear++; this.shiftT = .7; } else if (tw < dn && this.gear > 1 && tw * GEARS[this.gear - 2] / GEARS[this.gear - 1] < up * .8) { this.gear--; this.shiftT = .5; } }
     const e = this.rpm / 9.549, sr = tw / Math.max(this.rpm, 300), cut = this.rpm > 5400 ? 0 : 1;
     const idle = clamp((780 - this.rpm) * .8, 0, 160), curve = this.tq * (.84 + .2 * this.boost) * (1 - .4 * ss(112, 128, this.etemp)) * (this.health < .7 ? .42 + .83 * this.health : 1) * (480 + 260 * Math.sin(clamp((this.rpm - 600) / 4600, 0, 1) * Math.PI));
-    const eng = this.flood > 1 ? -60 : (thr * curve * cut + idle - (18 + this.rpm * .022) * (1 - thr * .7));
+    let eng = this.flood > 1 ? -60 : (thr * curve * cut + idle - (18 + this.rpm * .022) * (1 - thr * .7));
     let pump, turb;
-    if (sr < 1) { const c = .0125 * this.tq * e * e * Math.min(1, (1 - sr) * 9); pump = c; turb = c * (1 + 1.55 * (1 - sr) ** 1.7); } else { const c = -(this.low ? .0075 : .0034) * (e * e + 4000) * Math.min(1, (sr - 1) * 5); pump = c; turb = c; }
-    if (this.shiftT > .45) turb *= .4;
-    this.rpm = clamp(this.rpm + (eng - pump) / .42 * h * 9.549, this.flood > 1 ? 0 : 500, 5700); this.load = lerp(this.load, thr, Math.min(1, h * 10));
+    if (man) { // dry clutch: carries torque up to its grip, then slips; ct remembers the load so that a closed clutch does not creep
+      if (this.stalled) { this.rpm = 0; eng = 0; } else if (this.flood <= 1) eng += clamp((720 - this.rpm) * 1.1, 0, 170) - (1 - thr) * ss(850, 1500, this.rpm) * this.rpm * (this.low ? .075 : .042) * this.bite;
+      const cap = (this.stalled ? 300 : 1250) * this.tq * this.bite, slip = this.rpm / 9.549 - avg * ratio, g = ratio * ratio * .56 * es / (n * (20 * (this.R / .5) ** 3 * sc + .42 * es * ratio * ratio / (3 * n)));
+      const c = clamp(this.ct + slip * .4 / (h * (1 / .42 + g)), -cap, cap); this.ct += (c - this.ct) * .25; if (!this.bite) this.ct = 0; pump = turb = c;
+      if (foot && !this.stalled && this.rpm < 430 && this.bite > .25) { this.stalled = true; this.rpm = 0; }
+    } else if (sr < 1) { const c = .0125 * this.tq * e * e * Math.min(1, (1 - sr) * 9); pump = c; turb = c * (1 + 1.55 * (1 - sr) ** 1.7); } else { const c = -(this.low ? .0075 : .0034) * (e * e + 4000) * Math.min(1, (sr - 1) * 5); pump = c; turb = c; }
+    if (!man && this.shiftT > .45) turb *= .4;
+    this.rpm = this.stalled ? 0 : clamp(this.rpm + (eng - pump) / .42 * h * 9.549, this.flood > 1 || foot ? 0 : 500, 5700); this.load = lerp(this.load, thr, Math.min(1, h * 10));
     this.boost += (thr * clamp((this.rpm - 900) / 1700, 0, 1) - this.boost) * Math.min(1, h * (thr > this.boost ? 1.9 : 5)); this.twist += (turb * ratio / tr * es * (this.towed ? 0 : 1) - this.twist) * Math.min(1, h * 9);
     // heat: hard pulling at walking pace warms the engine, and riding the brakes down a hill cooks them
     { const sp = Math.abs(fwd), wet = this.wheels.some(w => w.water > .15) ? 1 : 0, leak = this.health < .7 ? 1 + (.7 - this.health) * 2 : 1; this.etemp += h * ((thr * clamp(this.rpm / 3200, .3, 1.3)) * 1.15 * leak - (this.etemp - 78) * (.0165 + .0022 * sp + wet * .03)); this.btemp += h * (this.bheat / (this.mass * 1.6) - (this.btemp - 20) * (.016 + .0022 * sp + wet * .25)); }
     const T = (this.towed ? 0 : 1) * turb * ratio * (this.low ? .8 : .56) * es / n, wh = this.wheels, iw = 20 * (this.R / .5) ** 3 * sc, inertia = iw + .42 * es * ratio * ratio / (3 * n), bk = sc * this.R / .5;
-    const fade = 1 - .4 * ss(330, 620, this.btemp); let bt = brk * 8200 * bk * this.brk * fade; this.bheat = 0; this.abs = false; if (!this.towed && thr < .04 && brk < .04 && Math.abs(fwd) < .45) bt = 6500 * bk;
+    const fade = 1 - .4 * ss(330, 620, this.btemp); let bt = brk * 8200 * bk * this.brk * fade; this.bheat = 0; this.abs = false; if (!this.towed && thr < .04 && brk < .04 && Math.abs(fwd) < .45 && (!foot || !this.gear || this.pedal > .5)) bt = 6500 * bk;
     // drive torque and road torque, then brakes that can only stop a wheel
     for (const w of wh) {
       if (w.off) continue; const w0 = w.w; w.w += (T - w.Fl * this.R * w.rk) / inertia * h; let b = bt * (w.a ? .85 : 1.3);
