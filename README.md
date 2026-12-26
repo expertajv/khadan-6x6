@@ -11,6 +11,8 @@ It needs a desktop browser with WebGL 2 (Chrome, Edge, Brave, Safari or Firefox)
 - **Two maps:** The Valley (forest, deep mud, boulders, ledges) and The Frontier (river, dunes, rock stairs, snow and ice)
 - **Career:** 14 missions with medals, money and parts to buy, or free drive with everything unlocked
 - **Garage:** bodies, tyres, engines, suspension, paint, cabin and driver
+- **Light and particles:** sun shafts through trees and dust, headlight beams, mud, sand, spray, leaves and fireflies
+- **Mechanics:** four-tyre grip model, turbo and torque converter, engine braking, anti-lock brakes, brake and engine heat, drive-shaft twist
 - **Crash damage:** bent panels, broken glass, lost parts and mechanical wear
 
 ## Controls
