@@ -1,0 +1,370 @@
+// Terrain data: one 2048x2048 heightfield (0.3 m cells) that is both drawn and driven on.
+// H = ground as drawn, P = ground plus rocks and logs (what the tyres feel).
+export const N = 2048, CELL = 0.3, HALF = N * CELL / 2, B = 1024;
+export let WATER = 1.75, MAP = '', cur = null; // water level and definition of the loaded map
+
+// ---------- noise ----------
+const perm = new Uint8Array(512);
+{ let s = 1337; const p = [...Array(256).keys()];
+  for (let i = 255; i > 0; i--) { s = (s * 16807) % 2147483647; const j = s % (i + 1); [p[i], p[j]] = [p[j], p[i]]; }
+  for (let i = 0; i < 512; i++) perm[i] = p[i & 255]; }
+const GX = new Float32Array(256), GY = new Float32Array(256);
+for (let i = 0; i < 256; i++) { const a = i / 256 * Math.PI * 2; GX[i] = Math.cos(a) * 1.5; GY[i] = Math.sin(a) * 1.5; }
+export function noise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, X = xi & 255, Y = yi & 255;
+  const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10), v = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
+  const a = perm[perm[X] + Y], b = perm[perm[X + 1] + Y], c = perm[perm[X] + Y + 1], d = perm[perm[X + 1] + Y + 1];
+  const n0 = GX[a] * fx + GY[a] * fy, n1 = GX[b] * (fx - 1) + GY[b] * fy;
+  const n2 = GX[c] * fx + GY[c] * (fy - 1), n3 = GX[d] * (fx - 1) + GY[d] * (fy - 1);
+  const p = n0 + (n1 - n0) * u, q = n2 + (n3 - n2) * u;
+  return p + (q - p) * v;
+}
+export function fbm(x, y, o) { let a = .5, s = 0; for (let i = 0; i < o; i++) { s += noise(x, y) * a; x = x * 2.03 + 17.1; y = y * 2.03 + 5.7; a *= .5; } return s; }
+export const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+export const lerp = (a, b, t) => a + (b - a) * t;
+export const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+export function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+// ---------- zones ----------
+const mudZone = (x, z) => 1 - ss(.55, 1.12, Math.hypot((x - 5) / 98, (z - 45) / 74) + noise(x / 30, z / 30) * .12);
+const canyonZone = (x, z) => ss(72, 112, x + noise(z / 25, 3) * 10) * (1 - ss(20, 72, z + noise(x / 25, 8) * 10));
+const forestZone = (x, z) => 1 - ss(-95, -30, x + noise(z / 40, 1) * 25);
+function rolling(x, z) {
+  let h = 13 + fbm(x / 150, z / 150, 4) * 17 + fbm(x / 38 + 9, z / 38, 3) * 3.4;
+  const q = ((x - 150) ** 2 + (z - 185) ** 2) / (2 * 72 * 72);
+  h += Math.exp(-q) * 40;
+  const m = mudZone(x, z);
+  if (m > 0) h = lerp(h, 2.25 + noise(x / 20, z / 20) * 1.15 + noise(x / 6.5, z / 6.5) * .3, m);
+  return h;
+}
+function valleyHeight(x, z) {
+  let h = rolling(x, z);
+  const c = canyonZone(x, z);
+  if (c > 0) h = lerp(h, 30 + fbm(x / 60, z / 60, 3) * 9, c);
+  const e = Math.max(Math.abs(x), Math.abs(z));
+  if (e > 225) h += ss(225, 310, e) * 30 * (.75 + noise(x / 60, z / 60) * .6);
+  return h;
+}
+
+// ---------- trail ----------
+const CTRL = [[-225, -212], [-198, -178], [-150, -160], [-140, -118], [-188, -88], [-196, -42], [-140, -22], [-128, 22], [-168, 60], [-150, 104], [-100, 100],
+  [-62, 62], [-30, 40], [4, 52], [38, 28], [70, 44], [98, 18], [124, -20], [112, -66], [138, -108], [178, -132], [212, -108], [206, -62], [178, -36], [186, 6],
+  [222, 40], [226, 92], [196, 122], [196, 160], [168, 172], [150, 185]];
+export const trail = [], CHECKPOINTS = []; // trail: {x,z,y,s,tx,tz}
+export let TRAIL_LEN = 0; let S = {};
+function cr(a, b, c, d, t) { return .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t); }
+const soften = (y, R, n) => { for (let p = 0; p < n; p++) y = y.map((_, i) => { let q = 0, n = 0; for (let k = -R; k <= R; k++) { q += y[clamp(i + k, 0, y.length - 1)]; n++; } return q / n; }); return y; };
+function layTrail(C) {
+  trail.length = 0; const pts = [];
+  for (let i = 0; i < C.length - 1; i++) { const g = k => C[clamp(i + k, 0, C.length - 1)], a = g(-1), b = g(0), c = g(1), d = g(2);
+    for (let k = 0; k < 60; k++) pts.push([cr(a[0], b[0], c[0], d[0], k / 60), cr(a[1], b[1], c[1], d[1], k / 60)]); }
+  pts.push(C.at(-1));
+  let s = 0, next = 0;
+  for (let i = 1; i < pts.length; i++) { const [ax, az] = pts[i - 1], [bx, bz] = pts[i], l = Math.hypot(bx - ax, bz - az);
+    while (next <= s + l) { const t = (next - s) / l; trail.push({ x: lerp(ax, bx, t), z: lerp(az, bz, t), s: next, tx: (bx - ax) / l, tz: (bz - az) / l }); next += 2; } s += l; }
+  cur.profile(); TRAIL_LEN = trail.at(-1).s; S = cur.features(); CHECKPOINTS.length = 0; CHECKPOINTS.push(...cur.checkpoints());
+}
+export function nearestS(x, z) { let b = 1e9, r = 0; for (const p of trail) { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < b) { b = d; r = p.s; } } return r; }
+export const trailAt = s => trail[clamp(Math.round(s / 2), 0, trail.length - 1)];
+export const baseHeight = (x, z) => cur.base(x, z);
+export const flowAt = (x, z) => cur.flow ? cur.flow(x, z) : null;           // river current in m/s
+export const waterLevel = (x, z) => cur.wet(x, z) ? WATER : -999;
+export const zoneAt = (x, z) => cur.flow ? [snowZone(x, z), duneZone(x, z), 1 - ss(14, 80, riverDist(x, z))] : [0, 0, 0]; // snow, dunes, how near the river is
+const LEDGES = [0, 13, 27];
+const ledge = s => { let h = 0; for (const o of LEDGES) { const a = S.ledges + o; h += .6 * ss(0, .5, s - a) * (1 - ss(4, 12, s - a)); } return h; };
+
+// ---------- the frontier: river, dunes, rock stairs, snow pass ----------
+const rz = x => -95 + 16 * Math.sin(x / 62 + .6) + 6 * Math.sin(x / 23), rzd = x => 16 / 62 * Math.cos(x / 62 + .6) + 6 / 23 * Math.cos(x / 23);
+const riverDist = (x, z) => Math.abs(z - rz(x)) / Math.sqrt(1 + rzd(x) ** 2);
+const duneZone = (x, z) => ss(34, 62, x + noise(z / 22, 4) * 10) * ss(-66, -44, z + noise(x / 25, 2) * 6) * (1 - ss(84, 108, z + noise(x / 25, 6) * 8));
+const snowZone = (x, z) => ss(98, 126, z + noise(x / 30, z / 30 + 9) * 12);
+const POND = [-100, 172], pondDist = (x, z) => Math.hypot(x - POND[0], z - POND[1]) + noise(x / 13, z / 13) * 4;
+const RW = 4; let pondY = null;
+function dunes(x, z) { // long windward slopes, steep slip faces
+  const u = (x * .9 + z * .42) / 46 + noise(x / 90, z / 60) * .55 + noise(x / 28, z / 28) * .07, f = u - Math.floor(u), a = 11 * (1 - .45 * ss(35, 62, z)) * (.72 + noise(x / 70 + 8, z / 70) * .5);
+  return (f < .7 ? ss(0, .7, f) * .55 + f / .7 * .45 : 1 - ss(.7, 1, f)) * a + noise(x / 16, z / 16) * .35;
+}
+function frontLand(x, z) {
+  let h = 8.6 + fbm(x / 140 + 3, z / 140, 4) * 9 + fbm(x / 36 + 9, z / 36, 3) * 2.6; h = h < 6.4 ? 6.4 - 1 / (1 + (6.4 - h)) + 1 : h;
+  h += 7 * (1 - ss(-78, -14, x)) * ss(40, 76, z) + ss(100, 245, z) * 40 + 15 * Math.exp(-((x - 150) ** 2 + (z - 185) ** 2) / 4000);
+  const d = duneZone(x, z); return d > 0 ? lerp(h, 7.4 + dunes(x, z), d) : h;
+}
+function frontDry(x, z) {
+  let h = frontLand(x, z); pondY ??= frontLand(...POND) - 1; const p = Math.hypot(x - POND[0], z - POND[1]); if (p < 60) h = lerp(pondY, h, ss(27, 48, pondDist(x, z)));
+  const e = Math.max(Math.abs(x), Math.abs(z)); if (e > 225) h += ss(225, 310, e) * 30 * (.75 + noise(x / 60, z / 60) * .6) * (1 - duneZone(x, z) * .6); return h;
+}
+const stairs = s => { const u = (s - S.stairs) / 4.2; if (u <= 0 || u >= 8) return 0; const f = Math.floor(u); return .72 * (f + ss(0, .1, u - f) - u); };
+const washout = (s, sd) => { let h = 0; for (const [o, k, a] of [[0, .45, .75], [9, -.5, .95], [19, .35, 1.1]]) h -= a * Math.exp(-(((s + sd * k - S.wash - o) / 1.25) ** 2)); return h; };
+
+export const MAPS = {
+  valley: { name: 'The Valley', note: '1.4 km: forest gullies, deep mud, a boulder canyon and a summit climb.', level: 1.75, trail: CTRL, base: valleyHeight, plane: [6, 45, 212, 166], tint: [.024, .015, .007], clear: .32,
+    wet: (x, z) => x > -100 && x < 112 && z > -38 && z < 128,
+    profile() { const y = soften(trail.map(p => { const c = canyonZone(p.x, p.z); return lerp(rolling(p.x, p.z), 8 + noise(p.x / 45, p.z / 45) * 3, c); }), 9, 2); trail.forEach((p, i) => p.y = y[i]); },
+    features: () => ({ twist: nearestS(-140, -118), logs: nearestS(-196, -42), mud: nearestS(-30, 40), mudEnd: nearestS(70, 44), mouth: nearestS(112, 0), boulders: nearestS(120, -90), ledges: nearestS(210, -85), camber: nearestS(226, 80), summit: TRAIL_LEN }),
+    checkpoints: () => [
+      { s: S.twist, name: 'Twist gully', tip: 'Keep it slow. Each axle will lift a wheel, so lock the diffs.' },
+      { s: S.logs, name: 'Log pass', tip: 'Meet the logs square on, one axle at a time.' },
+      { s: nearestS(-62, 62), name: 'Mud basin', tip: 'Drop tyre pressure below 1.2 bar and hold a steady throttle.' },
+      { s: nearestS(38, 28), name: 'Deep ruts', tip: 'Wheelspin only digs you in. Try a fresh line.' },
+      { s: S.mouth, name: 'Canyon mouth', tip: 'Low range from here on.' },
+      { s: S.boulders, name: 'Boulder garden', tip: 'Put a tyre on the rock, never the belly.' },
+      { s: S.ledges, name: 'The ledges', tip: 'Front lock on, crawl up, let the back axles push.' },
+      { s: S.camber, name: 'Off-camber climb', tip: 'Stay high and steer gently.' },
+      { s: S.summit, name: 'Summit', tip: 'You made it.' }],
+    cell: valleyCell, biomes: valleyBiomes, scatter: valleyScatter },
+  frontier: { name: 'The Frontier', note: '1.6 km: a fast river, high dunes, rock stairs and a frozen snow pass.', level: RW, plane: [0, -95, 614, 70], tint: [.016, .042, .04], clear: 1.15, wet: (x, z) => Math.abs(z - rz(x)) < 34,
+    trail: [[-225, -225], [-180, -205], [-152, -165], [-148, -132], [-146, rz(-146)], [-138, -82], [-114, -76], [-90, -92], [-70, rz(-70)], [-45, rz(-45)], [-20, rz(-20)], [10, -68], [36, -52], [66, -42], [105, -18], [150, -40], [203, -18], [214, 36], [165, 60], [120, 40], [76, 70], [30, 92],
+      [-20, 88], [-70, 98], [-126, 82], [-188, 92], [-224, 138], [-190, 184], [-132, 166], [-70, 180], [-20, 214], [40, 190], [100, 214], [150, 185]],
+    flow(x, z) { const d = riverDist(x, z); if (d > 13) return null; const v = 2.3 * (1 - ss(5, 13, d)), k = rzd(x), l = Math.sqrt(1 + k * k); return [v / l, v * k / l]; },
+    base(x, z) { let h = frontDry(x, z); const d = riverDist(x, z); if (d < 32) { const a = 1 - ss(290, 335, Math.abs(x)), bed = RW - .1 - 1.9 * (1 - (Math.min(d, 11) / 11) ** 2) + noise(x / 4, z / 4) * .25; h = lerp(h, lerp(bed, h, ss(10, 31, d)), a); } return h; },
+    profile() { const raw = trail.map(p => frontDry(p.x, p.z)), a = soften(raw, 9, 2), b = soften(raw, 3, 1); trail.forEach((p, i) => { const y = lerp(a[i], b[i], duneZone(p.x, p.z)), d = riverDist(p.x, p.z), deep = p.x < -125 ? 1.12 : .86 + noise(p.x / 9, 3) * .14; p.y = lerp(RW - deep, y, ss(8, 19, d)); }); },
+    features: () => ({ ford: nearestS(-146, -112), bed: nearestS(-80, -99), bedEnd: nearestS(-14, -92), dune: nearestS(66, -42), stairs: nearestS(-28, 89), wash: nearestS(-128, 82), pond: nearestS(-126, 167), shelf: nearestS(-8, 211), logs: nearestS(-196, -210) }),
+    checkpoints: () => [
+      { s: S.ford - 16, name: 'River ford', tip: 'The current pushes you downstream. Aim upstream and keep moving.' },
+      { s: S.bed, name: 'River bed', tip: 'Loose wet stones, water to the hubs. Low range, slow and steady.' },
+      { s: S.dune, name: 'The dunes', tip: 'Drop to 1.0 bar and carry speed. Never brake on a climb.' },
+      { s: nearestS(203, -18), name: 'High dune', tip: 'Go straight up and straight down. Turning on the slope rolls you.' },
+      { s: nearestS(76, 70), name: 'Slip faces', tip: 'Momentum first. If you stop, back down and try again.' },
+      { s: S.stairs - 6, name: 'Rock stairs', tip: 'Eight steps. Low range, all locks, one axle at a time.' },
+      { s: S.wash - 8, name: 'Washouts', tip: 'Cross the ditches at an angle and expect wheels in the air.' },
+      { s: nearestS(-224, 138), name: 'Snow line', tip: 'Deep snow drags. Gentle throttle, no wheelspin.' },
+      { s: S.pond, name: 'Frozen pond', tip: 'Almost no grip. Steer early, brake never.' },
+      { s: S.shelf, name: 'Ice shelf', tip: 'The road leans to the drop. Stay high. The winch is on F.' },
+      { s: TRAIL_LEN, name: 'North peak', tip: 'You made it.' }],
+    cell(x, z, sd, d, s, ty) {
+      const sn = snowZone(x, z), du = duneZone(x, z), rd = riverDist(x, z), pd = pondDist(x, z), flat = 1 - ss(24, 30, pd);
+      let h = this.base(x, z) + noise(x / 3.1, z / 3.1) * .1 * (1 - du * .8) * (1 - flat); if (rd < 14) h += Math.max(0, noise(x / 1.5, z / 1.5)) * .2 * (1 - ss(9, 14, rd));
+      if (d < TRACK_R) {
+        const wet = 1 - ss(9, 15, rd), stz = ss(-6, 2, s - S.stairs) * (1 - ss(34, 42, s - S.stairs)), wob = noise(x / 11 + 40, z / 11);
+        const w0 = lerp(lerp(2.9, 1.6, du), 5, Math.max(wet, stz * .6)), w1 = lerp(lerp(11.5, 9, du), 13, wet) + wob * 1.5; let t = ss(w0, w1, d); if (s > TRAIL_LEN - 14) t = ss(9, 20, d);
+        let g = ty + (noise(x / 2.3, z / 2.3) * .09 + noise(x / 6, z / 6) * .16) * (1 - du * .6) + wet * noise(x / 1.4, z / 1.4) * .15;
+        const ru = (d - .88) / .3; g -= Math.exp(-ru * ru) * (.07 + sn * .06) * (1 - wet) * (1 - du);
+        g += stairs(s + noise(x / 1.4, z / 1.4) * .35) + washout(s, clamp(sd, -7, 7));
+        const cb = ss(-6, 8, s - S.shelf) * (1 - ss(44, 60, s - S.shelf)); if (cb > 0) g += cb * clamp(sd, -6, 6) * .26;
+        const mg = ss(8, 14, s - S.pond - 66) * (1 - ss(34, 42, s - S.pond - 66)); if (mg > 0) g += mg * .4 * Math.sin(s * 1.25) * Math.tanh(sd * 1.5); // frozen ruts
+        h = lerp(g, h, t);
+      }
+      return flat > 0 ? lerp(h, pondY, flat) : h;
+    },
+    biomes: frontierBiomes, scatter: frontierScatter }
+};
+
+// ---------- arrays ----------
+export const H = new Float32Array(N * N), P = new Float32Array(N * N);
+export const rockMask = new Uint8Array(N * N), dug = new Int16Array(N * N);
+export const ctrl = new Uint8Array(N * N * 4);            // normal x, normal z, tyre track, wetness
+export const bio = new Uint8Array(B * B * 4);             // leaf litter, trail dirt, mud, gravel
+export const bio2 = new Uint8Array(B * B * 4);            // sand, snow, ice, river stones
+export const light = new Uint8Array(B * B * 4);           // sun visibility, sky occlusion, grass density
+export const rocks = [], trees = [], logs = [];
+const TRACK_R = 34;
+let tD = new Float32Array(N * N).fill(999), tS = new Float32Array(N * N);
+
+const chan = new MessageChannel(), q = []; chan.port1.onmessage = () => q.shift()?.();
+export const breathe = () => new Promise(r => { q.push(r); chan.port2.postMessage(0); });
+
+function valleyCell(x, z, sd, d, s, ty) {
+      let h = valleyHeight(x, z);
+      const cw = canyonZone(x, z);
+      if (cw > 0) h += noise(x / 9, z / 9) * 1.4 * cw;
+      h += noise(x / 3.1, z / 3.1) * .1;
+      if (d < TRACK_R) {
+        
+        const wob = noise(x / 11 + 40, z / 11), w0 = lerp(2.7, 6.2 + wob * 2.6, cw), w1 = lerp(12, 13.5 + wob * 4 + noise(x / 4, z / 4) * 1.6, cw);
+        let t = ss(w0, w1, d);
+        if (cw > .3) { const st = t * 4; t = lerp(t, (Math.floor(st) + ss(.25, .8, st - Math.floor(st))) / 4, cw * .75); }  // rock shelves
+        let g = ty + noise(x / 2.3, z / 2.3) * .09 + noise(x / 6, z / 6) * .16;
+        const inm = ss(S.mud - 45, S.mud - 10, s) * (1 - ss(S.mudEnd - 10, S.mudEnd + 15, s));
+        const ru = (d - .88) / .3; g -= Math.exp(-ru * ru) * lerp(.09, .2, inm);
+        const tw = ss(-14, -8, s - S.twist) * (1 - ss(16, 24, s - S.twist));
+        if (tw > 0) g += tw * .47 * Math.sin(s * 1.32) * Math.tanh(sd * 1.6);
+        g += ledge(s + noise(x / 1.4, z / 1.4) * .3);
+        const cb = ss(-22, -8, s - S.camber) * (1 - ss(26, 44, s - S.camber));
+        if (cb > 0) g += cb * clamp(sd, -6, 6) * .3;
+        if (s > TRAIL_LEN - 14) t = ss(9, 20, d);
+        h = lerp(g, h, t);
+      }
+      return h;
+}
+
+export async function generate(progress, name = 'valley') {
+  cur = MAPS[name]; MAP = name; WATER = cur.level; tD.fill(999); tS.fill(0); dug.fill(0); rockMask.fill(0); ctrl.fill(0); bio2.fill(0); rocks.length = trees.length = logs.length = 0; layTrail(cur.trail);
+  // signed distance to the trail
+  for (let i = 0; i < trail.length - 1; i++) {
+    const a = trail[i], b = trail[i + 1], dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz, l = Math.sqrt(l2);
+    const x0 = Math.max(0, Math.floor((Math.min(a.x, b.x) - TRACK_R + HALF) / CELL)), x1 = Math.min(N - 1, Math.ceil((Math.max(a.x, b.x) + TRACK_R + HALF) / CELL));
+    const z0 = Math.max(0, Math.floor((Math.min(a.z, b.z) - TRACK_R + HALF) / CELL)), z1 = Math.min(N - 1, Math.ceil((Math.max(a.z, b.z) + TRACK_R + HALF) / CELL));
+    for (let j = z0; j <= z1; j++) for (let k = x0, id = j * N + x0; k <= x1; k++, id++) {
+      const px = k * CELL - HALF - a.x, pz = j * CELL - HALF - a.z, t = clamp((px * dx + pz * dz) / l2, 0, 1), qx = px - dx * t, qz = pz - dz * t, d = Math.sqrt(qx * qx + qz * qz);
+      if (d < Math.abs(tD[id])) { tD[id] = (dx * pz - dz * px) > 0 ? d : -d; tS[id] = a.s + t * l; }
+    }
+    if (i % 50 === 0) { progress(.02 + .16 * i / trail.length, 'Cutting the trail'); await breathe(); }
+  }
+  // heights
+  for (let j = 0; j < N; j++) {
+    const z = j * CELL - HALF;
+    for (let i = 0; i < N; i++) {
+      const id = j * N + i, sd = tD[id], q = tS[id] / 2, k = Math.min(trail.length - 2, q | 0);
+      H[id] = P[id] = cur.cell(i * CELL - HALF, z, sd, Math.abs(sd), tS[id], lerp(trail[k].y, trail[k + 1].y, q - k));
+    }
+    if ((j & 63) === 0) { progress(.18 + .42 * j / N, 'Raising hills and canyon'); await breathe(); }
+  }
+  progress(.6, 'Placing rocks and trees'); await breathe();
+  cur.biomes(); await breathe();
+  cur.scatter();
+  await breathe();
+  normals(0, 0, N, N);
+  progress(.7, 'Placing rocks and trees'); await breathe();
+}
+
+const id = (x, z) => clamp(Math.round((z + HALF) / CELL), 0, N - 1) * N + clamp(Math.round((x + HALF) / CELL), 0, N - 1);
+export const trailDist = (x, z) => Math.abs(tD[id(x, z)]);
+export function sample(A, x, z) {
+  let fx = (x + HALF) / CELL, fz = (z + HALF) / CELL;
+  fx = fx < 0 ? 0 : fx > N - 1.001 ? N - 1.001 : fx; fz = fz < 0 ? 0 : fz > N - 1.001 ? N - 1.001 : fz;
+  const i = fx | 0, j = fz | 0; fx -= i; fz -= j; const k = j * N + i;
+  const a = A[k] + (A[k + 1] - A[k]) * fx, b = A[k + N] + (A[k + N + 1] - A[k + N]) * fx;
+  return a + (b - a) * fz;
+}
+export const isRock = (x, z) => rockMask[id(x, z)] > 0;
+export function bioAt(x, z, c) { const i = clamp(((x + HALF) / (2 * HALF) * B) | 0, 0, B - 1), j = clamp(((z + HALF) / (2 * HALF) * B) | 0, 0, B - 1); return bio[(j * B + i) * 4 + c] / 255; }
+export function bio2At(x, z, c) { const i = clamp(((x + HALF) / (2 * HALF) * B) | 0, 0, B - 1), j = clamp(((z + HALF) / (2 * HALF) * B) | 0, 0, B - 1); return bio2[(j * B + i) * 4 + c] / 255; }
+
+function valleyBiomes() {
+  for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) {
+    const x = (i + .5) / B * 2 * HALF - HALF, z = (j + .5) / B * 2 * HALF - HALF, k = (j * B + i) * 4, g = id(x, z), d = Math.abs(tD[g]);
+    const h = H[g], m = mudZone(x, z), c = canyonZone(x, z), n = noise(x / 5, z / 5), slope = Math.hypot(sample(H, x + 1, z) - sample(H, x - 1, z), sample(H, x, z + 1) - sample(H, x, z - 1)) / 2;
+    const mud = clamp(m * 1.5 * (1 - ss(2.9, 4.1, h + n * .5)), 0, 1);
+    const tr = (1 - ss(2.1, 4.2, d + n * .9)) * (1 - mud);
+    const gravel = clamp(c * 1.4 * (1 - tr * .4), 0, 1) * (1 - mud) + ss(38, 50, h + n * 4) * .8 * (1 - tr);
+    const litter = forestZone(x, z) * ss(-.25, .35, noise(x / 17, z / 17 + 30) + .1) * (1 - tr) * (1 - mud);
+    bio[k] = litter * 255; bio[k + 1] = tr * 255; bio[k + 2] = mud * 255; bio[k + 3] = clamp(gravel, 0, 1) * 255;
+    light[k] = 255; light[k + 1] = 255;
+    light[k + 2] = 255 * clamp((1 - tr * 1.3) * (1 - mud * 1.25) * (1 - clamp(gravel * 1.3, 0, 1)) * (1 - ss(.5, .85, slope)) * (.45 + .55 * ss(-.3, .25, n + noise(x / 14, z / 14))), 0, 1); light[k + 3] = 255;
+  }
+}
+
+const slopeAt = (x, z) => Math.hypot(sample(H, x + 1, z) - sample(H, x - 1, z), sample(H, x, z + 1) - sample(H, x, z - 1));
+const rockAdder = r => (x, z, size, sink = .3) => { if (Math.max(Math.abs(x), Math.abs(z)) > HALF - 12 || slopeAt(x, z) > 1.7) return; rocks.push({ x, z, y: sample(H, x, z) - size * sink * .6, sx: size * (.8 + r() * .5), sy: size * (.55 + r() * .4), sz: size * (.8 + r() * .5), ry: r() * 6.28, rx: (r() - .5) * .5, v: (r() * 4) | 0, t: r() }); };
+const along = (s, off) => { const p = trailAt(s); return [p.x - p.tz * off, p.z + p.tx * off]; };
+const addLogs = l => { for (const [o, rad, yaw] of l) { const p = trailAt(S.logs + o), len = 6.4; logs.push({ x: p.x, z: p.z, y: sample(H, p.x, p.z) + rad * .55, r: rad, len, yaw: Math.atan2(-p.tx, -p.tz) + Math.PI / 2 + yaw }); } };
+function plant(r, density) {
+  const step = 5.6;
+  for (let gz = -HALF + 6; gz < HALF - 6; gz += step) for (let gx = -HALF + 6; gx < HALF - 6; gx += step) {
+    const x = gx + (r() - .5) * step * .95, z = gz + (r() - .5) * step * .95, a = r(), b = r(), v = r();
+    if (Math.max(Math.abs(x), Math.abs(z)) > HALF - 5 || trailDist(x, z) < 4.6 + b * 2 || Math.hypot(x - trail[3].x, z - trail[3].z) < 15) continue;
+    const h = sample(H, x, z); if (slopeAt(x, z) / 2 > .85 || h < WATER + 1 || a > density(x, z, h, ss(-.35, .4, noise(x / 26, z / 26)))) continue;
+    const big = .55 + b * .75; trees.push({ x, z, y: h - .12, s: big, ry: v * 6.28, v: (v * 97 | 0) % 3, r: .2 * big, t: b });
+  }
+}
+function frontierBiomes() {
+  for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) {
+    const x = (i + .5) / B * 2 * HALF - HALF, z = (j + .5) / B * 2 * HALF - HALF, k = (j * B + i) * 4, g = id(x, z), d = Math.abs(tD[g]), s = tS[g], n = noise(x / 5, z / 5), slope = slopeAt(x, z) / 2, pd = pondDist(x, z);
+    const rv = 1 - ss(10, 15, riverDist(x, z) + n * 2), sand = Math.max(duneZone(x, z) * (1 - rv), (1 - ss(14, 21, riverDist(x, z) + n * 3)) * (1 - rv) * .7), zone = snowZone(x, z), on = 1 - ss(2.2, 4.2, d + n * .9);
+    const shelf = ss(-4, 6, s - S.shelf) * (1 - ss(50, 60, s - S.shelf)) * on, ice = Math.max(1 - ss(22, 26, pd), shelf * ss(.02, .2, noise(x / 9 + 4, z / 9)), zone * on * ss(.3, .45, noise(x / 11 + 20, z / 11)) * .9);
+    const snow = zone * lerp(1, .5 + .5 * ss(.02, .28, noise(x / 15, z / 15 + 50)), on) * (1 - ss(.75, 1.15, slope) * (1 - on)) * (1 - ice);
+    const stone = Math.max(ss(-14, 0, s - S.stairs) * (1 - ss(40, 60, s - S.stairs)), ss(-10, 0, s - S.wash) * (1 - ss(26, 40, s - S.wash)) * .6) * (1 - ss(9, 20, d)) * (1 - zone);
+    const free = (1 - sand) * (1 - rv) * (1 - clamp(zone * 1.4, 0, 1)), tr = on * free * (1 - stone * .6), litter = ss(-.25, .35, noise(x / 17, z / 17 + 30) + .1) * (1 - tr) * free * (1 - stone);
+    bio[k] = litter * 255; bio[k + 1] = tr * 255; bio[k + 2] = 0; bio[k + 3] = clamp(Math.max(stone, rv), 0, 1) * 255; bio2[k] = sand * 255; bio2[k + 1] = snow * 255; bio2[k + 2] = ice * 255; bio2[k + 3] = rv * 255;
+    light[k] = light[k + 1] = light[k + 3] = 255; light[k + 2] = 255 * clamp((1 - tr * 1.3) * free * free * (1 - stone * 1.2) * (1 - ss(.5, .85, slope)) * (.45 + .55 * ss(-.3, .25, n + noise(x / 14, z / 14))), 0, 1);
+  }
+}
+function frontierScatter() {
+  const r = rng(404), addRock = rockAdder(r), R2 = () => r() < .5 ? -1 : 1;
+  for (let i = 0; i < 300; i++) { const [x, z] = along(S.bed - 6 + r() * (S.bedEnd - S.bed + 14), (r() * 2 - 1) * 7); addRock(x, z, .16 + r() * r() * .5, .4); }
+  for (let i = 0; i < 70; i++) { const [x, z] = along(S.ford - 14 + r() * 28, (r() * 2 - 1) * 7); addRock(x, z, .14 + r() * .26, .4); }
+  for (let i = 0; i < 260; i++) { const x = (r() * 2 - 1) * (HALF - 16), z = rz(x) + R2() * (3 + r() * 14); if (trailDist(x, z) > 5) addRock(x, z, .4 + r() ** 2 * 2.2, .35); }
+  for (let i = 0; i < 80; i++) { const [x, z] = along(S.stairs - 4 + r() * 46, (r() * 2 - 1) * 5); addRock(x, z, .14 + r() * .34, .3); }
+  for (let i = 0; i < 130; i++) { const [x, z] = along(S.stairs - 14 + r() * 120, R2() * (5.6 + r() * 8)); addRock(x, z, .6 + r() * r() * 2.4, .4); }
+  for (let i = 0; i < 40; i++) { const [x, z] = along(S.wash - 4 + r() * 34, (r() * 2 - 1) * 5); addRock(x, z, .16 + r() * .3, .35); }
+  for (let i = 0; i < 90; i++) { const [x, z] = along(S.shelf - 10 + r() * 130, R2() * (5 + r() * 7)); addRock(x, z, .5 + r() * r() * 2, .4); }
+  for (let i = 0; i < 520; i++) { const x = (r() * 2 - 1) * (HALF - 20), z = (r() * 2 - 1) * (HALF - 20); if (trailDist(x, z) < 4.8 || pondDist(x, z) < 30 || r() < duneZone(x, z) * .93) continue; addRock(x, z, .3 + r() ** 3 * 3, .4); }
+  addLogs([[0, .24, .12], [7, .3, -.2], [14.5, .34, .18]]);
+  plant(r, (x, z, h, c) => lerp(.3 + .5 * c, .08 + .3 * c, snowZone(x, z)) * (1 - duneZone(x, z)) * ss(16, 24, riverDist(x, z)) * (pondDist(x, z) < 33 ? 0 : 1) * (1 - ss(62, 76, h) * .8));
+}
+function valleyScatter() {
+  const r = rng(77), addRock = rockAdder(r);
+  // boulder garden: drivable rocks across the whole canyon floor
+  for (let i = 0; i < 230; i++) { const [x, z] = along(S.boulders + r() * 60, (r() * 2 - 1) * 6); addRock(x, z, .3 + r() * r() * .95, .35); }
+  for (let i = 0; i < 90; i++) { const [x, z] = along(S.mouth + r() * (S.camber - S.mouth), (r() * 2 - 1) * 5); addRock(x, z, .16 + r() * .3, .3); }
+  // big ones along the canyon walls
+  for (let i = 0; i < 170; i++) { const [x, z] = along(S.mouth - 10 + r() * (S.camber - S.mouth), (r() < .5 ? -1 : 1) * (6.2 + r() * 7)); addRock(x, z, .8 + r() * r() * 2.6, .4); }
+  // loose rocks everywhere else
+  for (let i = 0; i < 520; i++) { const x = (r() * 2 - 1) * (HALF - 20), z = (r() * 2 - 1) * (HALF - 20); if (trailDist(x, z) < 4.5 || mudZone(x, z) > .7) continue; addRock(x, z, .3 + r() ** 3 * 2.8, .4); }
+  for (let i = 0; i < 60; i++) { const [x, z] = along(S.twist + r() * 340, (r() < .5 ? -1 : 1) * (2.6 + r() * 3)); addRock(x, z, .2 + r() * .4, .35); }
+  addLogs([[0, .27, .1], [7, .34, -.15], [13, .4, .2], [16.5, .32, -.05], [26, .43, .3]]);
+  plant(r, (x, z, h, clump) => lerp(.2 * clump, .5 + .4 * clump, forestZone(x, z)) * (1 - mudZone(x, z)) * (1 - canyonZone(x, z) * .85) * (1 - ss(40, 52, h) * .85));
+}
+
+// draw a mesh's top surface into P so tyres touch exactly what is on screen
+export function stamp(pos, index, m, kind) {
+  const e = m.elements, V = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i); V[i * 3] = (e[0] * x + e[4] * y + e[8] * z + e[12] + HALF) / CELL; V[i * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; V[i * 3 + 2] = (e[2] * x + e[6] * y + e[10] * z + e[14] + HALF) / CELL; }
+  const n = index ? index.count : pos.count;
+  for (let t = 0; t < n; t += 3) {
+    const a = (index ? index.getX(t) : t) * 3, b = (index ? index.getX(t + 1) : t + 1) * 3, c = (index ? index.getX(t + 2) : t + 2) * 3;
+    const ax = V[a], az = V[a + 2], bx = V[b], bz = V[b + 2], cx = V[c], cz = V[c + 2], den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+    if (Math.abs(den) < 1e-7) continue;
+    const x0 = Math.max(0, Math.ceil(Math.min(ax, bx, cx))), x1 = Math.min(N - 1, Math.floor(Math.max(ax, bx, cx))), z0 = Math.max(0, Math.ceil(Math.min(az, bz, cz))), z1 = Math.min(N - 1, Math.floor(Math.max(az, bz, cz)));
+    for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) {
+      const u = ((bz - cz) * (i - cx) + (cx - bx) * (j - cz)) / den, v = ((cz - az) * (i - cx) + (ax - cx) * (j - cz)) / den, w = 1 - u - v;
+      if (u < -1e-4 || v < -1e-4 || w < -1e-4) continue;
+      const y = u * V[a + 1] + v * V[b + 1] + w * V[c + 1], k = j * N + i;
+      if (y > P[k]) { P[k] = y; if (y > H[k] + .03) rockMask[k] = kind; }
+    }
+  }
+}
+
+export function normals(x0, z0, x1, z1) {
+  x0 = Math.max(0, x0); z0 = Math.max(0, z0); x1 = Math.min(N, x1); z1 = Math.min(N, z1);
+  for (let j = z0; j < z1; j++) { const u = Math.max(0, j - 1) * N, d = Math.min(N - 1, j + 1) * N;
+    for (let i = x0; i < x1; i++) { const l = i ? i - 1 : 0, r = i < N - 1 ? i + 1 : i, k = (j * N + i) * 4;
+      const nx = (H[j * N + l] - H[j * N + r]) / (2 * CELL), nz = (H[u + i] - H[d + i]) / (2 * CELL), q = 1 / Math.sqrt(1 + nx * nx + nz * nz);
+      ctrl[k] = 127.5 + nx * q * 127.5; ctrl[k + 1] = 127.5 + nz * q * 127.5; } }
+}
+
+// sun visibility by marching the heightfield, sky occlusion from canopy and hollows
+export function bakeLight(sx, sy, sz) {
+  const L = Math.hypot(sx, sz), dx = sx / L, dz = sz / L, ty = sy / L, M = 512, sun = new Float32Array(M * M), c = 2 * HALF / M;
+  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+    const x = (i + .5) * c - HALF, z = (j + .5) * c - HALF, h = sample(P, x, z) + .5; let v = 1;
+    for (let t = 2.5; t < 150; t *= 1.22) { const X = x + dx * t, Z = z + dz * t; if (Math.abs(X) > HALF || Math.abs(Z) > HALF) break; const over = (h + ty * t - sample(H, X, Z)) / (t * .05 + .4); if (over < v) { v = over; if (v <= 0) { v = 0; break; } } }
+    sun[j * M + i] = v < 0 ? 0 : v;
+  }
+  const at = (A, i, j) => A[clamp(j, 0, M - 1) * M + clamp(i, 0, M - 1)];
+  for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) { const fx = i / 2 - .25, fz = j / 2 - .25, a = Math.floor(fx), b = Math.floor(fz), u = fx - a, v = fz - b;
+    light[(j * B + i) * 4] = 255 * lerp(lerp(at(sun, a, b), at(sun, a + 1, b), u), lerp(at(sun, a, b + 1), at(sun, a + 1, b + 1), u), v); }
+}
+export function bakeOcclusion() {
+  const M = 256, c = 2 * HALF / M; let a = new Float32Array(M * M);
+  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) a[j * M + i] = sample(H, (i + .5) * c - HALF, (j + .5) * c - HALF);
+  const src = a.slice();
+  for (let p = 0; p < 3; p++) { const o = new Float32Array(M * M); for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { let s = 0, n = 0; for (let v = -2; v < 3; v++) for (let u = -2; u < 3; u++) { const I = i + u, J = j + v; if (I < 0 || J < 0 || I >= M || J >= M) continue; s += a[J * M + I]; n++; } o[j * M + i] = s / n; } a = o; }
+  for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) { const k = ((j >> 2) * M + (i >> 2)); light[(j * B + i) * 4 + 1] = 255 * clamp(1 - Math.max(0, a[k] - src[k]) * .07, .45, 1); }
+  for (const t of trees) { const R = 3.2 * t.s, ci = (t.x + HALF) / (2 * HALF) * B, cj = (t.z + HALF) / (2 * HALF) * B, q = R / (2 * HALF) * B;
+    for (let j = Math.max(0, cj - q | 0); j <= Math.min(B - 1, cj + q); j++) for (let i = Math.max(0, ci - q | 0); i <= Math.min(B - 1, ci + q); i++) { const d = Math.hypot(i - ci, j - cj) / q; if (d < 1) light[(j * B + i) * 4 + 1] *= 1 - .5 * (1 - d); } }
+}
+
+// ---------- tyres digging in ----------
+export const dirty = { x0: N, z0: N, x1: 0, z1: 0 };
+export function carve(x, z, bottom, amount, spread) {
+  const r = 3, ci = Math.round((x + HALF) / CELL), cj = Math.round((z + HALF) / CELL);
+  if (ci < 5 || cj < 5 || ci > N - 6 || cj > N - 6) return 0;
+  let moved = 0;
+  for (let j = cj - r; j <= cj + r; j++) for (let i = ci - r; i <= ci + r; i++) {
+    const k = j * N + i; if (rockMask[k]) continue;
+    const dx = i * CELL - HALF - x, dz = j * CELL - HALF - z, d = Math.sqrt(dx * dx + dz * dz);
+    if (d < .36) { const want = bottom + (d / .36) ** 2 * .1, over = H[k] - want; if (over > 0) { const c = Math.min(over, amount); if (dug[k] < 480) { H[k] -= c; P[k] = H[k]; dug[k] += c * 1000; moved += c; } } }
+    else if (d < .78 && dug[k] > -130) { const c = amount * spread * (1 - (d - .36) / .42); H[k] += c; P[k] = H[k]; dug[k] -= c * 1000; }
+  }
+  mark(ci - r - 1, cj - r - 1, ci + r + 2, cj + r + 2); return moved;
+}
+export function track(x, z, a, wet) {
+  const ci = Math.round((x + HALF) / CELL), cj = Math.round((z + HALF) / CELL); if (ci < 2 || cj < 2 || ci > N - 3 || cj > N - 3) return;
+  for (let j = cj - 1; j <= cj + 1; j++) for (let i = ci - 1; i <= ci + 1; i++) { const d = Math.hypot(i * CELL - HALF - x, j * CELL - HALF - z), k = (j * N + i) * 4; if (d < .34) { ctrl[k + 2] = Math.min(255, ctrl[k + 2] + a); ctrl[k + 3] = Math.min(255, ctrl[k + 3] + wet); } }
+  mark(ci - 2, cj - 2, ci + 3, cj + 3);
+}
+function mark(a, b, c, d) { dirty.x0 = Math.min(dirty.x0, a); dirty.z0 = Math.min(dirty.z0, b); dirty.x1 = Math.max(dirty.x1, c); dirty.z1 = Math.max(dirty.z1, d); }
+export const treeGrid = new Map();
+export function indexTrees() { treeGrid.clear(); for (const t of trees) { const k = (Math.floor(t.x / 8)) + ',' + Math.floor(t.z / 8); (treeGrid.get(k) || treeGrid.set(k, []).get(k)).push(t); } }
+export function treesNear(x, z) { const o = [], a = Math.floor(x / 8), b = Math.floor(z / 8); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const l = treeGrid.get((a + i) + ',' + (b + j)); if (l) o.push(...l); } return o; }
