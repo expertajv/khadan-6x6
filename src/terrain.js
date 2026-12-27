@@ -54,14 +54,18 @@ export const trail = [], CHECKPOINTS = []; // trail: {x,z,y,s,tx,tz}
 export let TRAIL_LEN = 0; let S = {};
 function cr(a, b, c, d, t) { return .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t); }
 const soften = (y, R, n) => { for (let p = 0; p < n; p++) y = y.map((_, i) => { let q = 0, n = 0; for (let k = -R; k <= R; k++) { q += y[clamp(i + k, 0, y.length - 1)]; n++; } return q / n; }); return y; };
-function layTrail(C) {
-  trail.length = 0; const pts = [];
+export const spurs = [], finds = []; // side tracks, each a list of points like the trail; and things to discover
+function lay(C, out) {
+  const pts = [];
   for (let i = 0; i < C.length - 1; i++) { const g = k => C[clamp(i + k, 0, C.length - 1)], a = g(-1), b = g(0), c = g(1), d = g(2);
     for (let k = 0; k < 60; k++) pts.push([cr(a[0], b[0], c[0], d[0], k / 60), cr(a[1], b[1], c[1], d[1], k / 60)]); }
   pts.push(C.at(-1));
   let s = 0, next = 0;
   for (let i = 1; i < pts.length; i++) { const [ax, az] = pts[i - 1], [bx, bz] = pts[i], l = Math.hypot(bx - ax, bz - az);
-    while (next <= s + l) { const t = (next - s) / l; trail.push({ x: lerp(ax, bx, t), z: lerp(az, bz, t), s: next, tx: (bx - ax) / l, tz: (bz - az) / l }); next += 2; } s += l; }
+    while (next <= s + l) { const t = (next - s) / l; out.push({ x: lerp(ax, bx, t), z: lerp(az, bz, t), s: next, tx: (bx - ax) / l, tz: (bz - az) / l }); next += 2; } s += l; } return out;
+}
+function layTrail(C) {
+  trail.length = 0; lay(C, trail); spurs.length = 0; if (cur.spurs) spurs.push(...cur.spurs.map(c => lay(c, [])));
   cur.profile(); TRAIL_LEN = trail.at(-1).s; S = cur.features(); CHECKPOINTS.length = 0; CHECKPOINTS.push(...cur.checkpoints());
 }
 export function nearestS(x, z) { let b = 1e9, r = 0; for (const p of trail) { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < b) { b = d; r = p.s; } } return r; }
@@ -69,7 +73,7 @@ export const trailAt = s => trail[clamp(Math.round(s / 2), 0, trail.length - 1)]
 export const baseHeight = (x, z) => cur.base(x, z);
 export const flowAt = (x, z) => cur.flow ? cur.flow(x, z) : null;           // river current in m/s
 export const waterLevel = (x, z) => cur.wet(x, z) ? WATER : -999;
-export const zoneAt = (x, z) => cur.flow ? [snowZone(x, z), duneZone(x, z), 1 - ss(14, 80, riverDist(x, z))] : [0, 0, 0]; // snow, dunes, how near the river is
+export const zoneAt = (x, z) => cur.zone ? cur.zone(x, z) : cur.flow ? [snowZone(x, z), duneZone(x, z), 1 - ss(14, 80, riverDist(x, z))] : [0, 0, 0]; // snow, dunes, how near the river is
 const LEDGES = [0, 13, 27];
 const ledge = s => { let h = 0; for (const o of LEDGES) { const a = S.ledges + o; h += .6 * ss(0, .5, s - a) * (1 - ss(4, 12, s - a)); } return h; };
 
@@ -146,8 +150,67 @@ export const MAPS = {
       }
       return flat > 0 ? lerp(h, pondY, flat) : h;
     },
-    biomes: frontierBiomes, scatter: frontierScatter }
+    biomes: frontierBiomes, scatter: frontierScatter },
+  range: { name: 'The High Range', note: '2.4 km up a mountain range: a lake ford, a bog, broken steps, a boulder chute, shelf roads and a knife-edge ridge in the snow. Three side tracks lead to more peaks, and ten cairns are hidden along the way.', level: 6, plane: [-105, -205, 170, 150], tint: [.012, .05, .05], clear: 1.3, wet: (x, z) => Math.hypot(x + 105, z + 205) < 82,
+    trail: [[-240, -240], [-205, -215], [-165, -195], [-125, -190], [-85, -195], [-40, -215], [5, -205], [45, -190], [95, -200], [150, -205], [205, -185], [232, -145], [200, -108],
+      [150, -112], [90, -125], [30, -118], [-30, -110], [-90, -116], [-150, -118], [-205, -100], [-232, -58], [-200, -28], [-150, -35], [-95, -42], [-40, -45], [20, -38], [75, -42], [118, -25], [128, 10], [95, 34],
+      [45, 38], [-10, 44], [-60, 40], [-105, 48], [-128, 85], [-105, 118], [-55, 122], [0, 120], [55, 126], [110, 122], [165, 128], [212, 158], [205, 205], [160, 222], [110, 205], [60, 200], [10, 208], [-45, 202], [-95, 212], [-140, 232]],
+    spurs: [[[125, -6], [160, -18], [200, -35], [242, -20], [250, 18], [222, 28]], [[-122, 66], [-160, 62], [-205, 50], [-245, 75], [-240, 118], [-205, 108]], [[150, -205], [180, -235], [225, -255], [262, -232]]],
+    zone: (x, z) => [ss(108, 128, sample(H, x, z)), 0, 0], base: (x, z) => rangeLand(x, z) + pull(x, z),
+    profile() { // smooth the ground under the track, cap how steep it gets, then draw the mountainside towards it
+      pullG = null; const cap = (y, g, from) => { if (from != null) y[0] = from; for (let i = 1; i < y.length; i++) y[i] = clamp(y[i], y[i - 1] - g * 2, y[i - 1] + g * 2); if (from == null) for (let i = y.length - 2; i >= 0; i--) y[i] = clamp(y[i], y[i + 1] - g * 2, y[i + 1] + g * 2); return y; };
+      const low = (y, g) => { for (let i = 1; i < y.length; i++) y[i] = Math.min(y[i], y[i - 1] + g * 2); for (let i = y.length - 2; i >= 0; i--) y[i] = Math.min(y[i], y[i + 1] + g * 2); return y; };
+      const y0 = cap(soften(trail.map(p => rangeLand(p.x, p.z)), 8, 2), .24), y = soften(low(trail.map((p, i) => lerp(6 - .78 + noise(p.x / 9, 3) * .1, y0[i], ss(24, 44, Math.hypot(p.x + 105, p.z + 205)))), .22), 2, 1); trail.forEach((p, i) => p.y = y[i]);
+      for (const sp of spurs) { const at = trail.reduce((a, p) => Math.hypot(p.x - sp[0].x, p.z - sp[0].z) < Math.hypot(a.x - sp[0].x, a.z - sp[0].z) ? p : a), q = cap(soften(sp.map(p => rangeLand(p.x, p.z)), 5, 2), .3, at.y); sp.forEach((p, i) => p.y = q[i]); }
+      const G = 160, w = 2 * HALF / (G - 1), g = new Float32Array(G * G), pts = [trail, ...spurs].flatMap(l => l.filter((_, i) => i % 4 === 0)).map(p => [p.x, p.z, p.y - rangeLand(p.x, p.z)]);
+      for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const x = i * w - HALF, z = j * w - HALF; let a = 0, b = .12; for (const p of pts) { const d = (p[0] - x) ** 2 + (p[1] - z) ** 2; if (d > 4600) continue; const k = Math.exp(-d / 760); a += k * p[2]; b += k; } g[j * G + i] = a / b; } pullG = [G, w, g]; },
+    features: () => ({ ford: nearestS(-125, -190), bog: nearestS(-10, -210), bogEnd: nearestS(38, -192), stairs: nearestS(52, -121), scree: nearestS(-165, -114), chute: nearestS(-120, -39), wash: nearestS(70, 37), shelf: nearestS(-40, 122), shelfEnd: nearestS(100, 123), ridge: nearestS(85, 201), ridgeEnd: nearestS(-55, 203), logs: nearestS(-222, -226) }),
+    checkpoints: () => [
+      { s: S.ford - 18, name: 'Lake ford', tip: 'Stay on the shallow bar. Snorkel or not, keep the wave ahead of the nose.' },
+      { s: S.bog - 6, name: 'Valley bog', tip: 'Tyres at 1.0 bar, steady throttle, no stopping.' },
+      { s: nearestS(225, -160), name: 'First hairpin', tip: 'The climb starts here. Low range and a low gear.' },
+      { s: S.stairs - 6, name: 'Broken steps', tip: 'Eight ledges. All locks on and let it crawl.' },
+      { s: S.scree, name: 'Scree slope', tip: 'Everything moves. Keep the wheels turning slowly.' },
+      { s: S.chute - 8, name: 'Boulder chute', tip: 'Put a tyre on each rock. The belly pays for shortcuts.' },
+      { s: nearestS(125, 0), name: 'East junction', tip: 'The track on the right climbs East Peak.' },
+      { s: S.wash - 8, name: 'Washouts', tip: 'Cross at an angle. A wheel will hang in the air.' },
+      { s: nearestS(-124, 70), name: 'West junction', tip: 'The track on the left climbs West Peak.' },
+      { s: S.shelf, name: 'Shelf road', tip: 'Cut into the cliff and tilted to the drop. Stay by the wall.' },
+      { s: nearestS(212, 170), name: 'Snow line', tip: 'Deep snow drags. Gentle throttle, no wheelspin.' },
+      { s: S.ridge, name: 'Knife ridge', tip: 'Drops on both sides and ice on top. Straight and slow.' },
+      { s: TRAIL_LEN, name: 'Roof of the range', tip: 'You made it.' }],
+    finds: () => { const at = (l, i, o = 0) => { const p = l.at(i); return [p.x - p.tz * o, p.z + p.tx * o]; }, calm = l => l.reduce((a, q) => slopeAt(...q) < slopeAt(...a) ? q : a), on = s => calm([5, -5, 6, -6, 7, -7].map(o => along(s, o)));
+      return [['east', 'East Peak', at(spurs[0], -3)], ['west', 'West Peak', at(spurs[1], -3)], ['quarry', 'Old quarry', at(spurs[2], -3)], ['roof', 'Roof of the range', on(TRAIL_LEN - 6)], ['lake', 'Lake shore', on(S.ford + 62)], ['bog', 'Bog edge', on(S.bogEnd + 22)], ['pine', 'Pine terrace', on(nearestS(-30, -110))], ['mid', 'Halfway stone', on(nearestS(20, -38))], ['spurw', 'West lookout', calm([4, -4, 5, -5].map(o => at(spurs[1], 40, o)))], ['spure', 'East lookout', calm([4, -4, 5, -5].map(o => at(spurs[0], 42, o)))]].map(([id, name, [x, z]]) => ({ id, name, x, z })); },
+    cell(x, z, sd, d, s, ty, xd, xy) {
+      const lk = Math.hypot(x + 105, z + 205) + noise(x / 14, z / 14) * 5; let h = rangeLand(x, z) + pull(x, z); const hi = ss(70, 130, h);
+      h += noise(x / 9, z / 9) * 1.1 * ss(14, 40, h) + noise(x / 3.1, z / 3.1) * .12 + Math.abs(noise(x / 5 + 7, z / 5)) * .8 * hi; if (lk < 58) h = lerp(6 - 2.6 * (1 - (Math.min(lk, 42) / 42) ** 2) - .25, h, ss(34, 58, lk));
+      if (xd < TRACK_R) { const w = 2.5 + noise(x / 8, z / 8) * .5; let g = xy + noise(x / 2.1, z / 2.1) * .16 + noise(x / 5, z / 5) * .3; const ru = (xd - .9) / .3; g -= Math.exp(-ru * ru) * .1; h = lerp(g, h, ss(w, w + 9, xd)); }
+      if (d < TRACK_R) {
+        const on = (a, b, i, o) => ss(a - i, a, s) * (1 - ss(b, b + o, s)), shelf = on(S.shelf, S.shelfEnd, 14, 14), ridge = on(S.ridge, S.ridgeEnd, 14, 14), chute = on(S.chute, S.chute + 56, 8, 10), bog = on(S.bog, S.bogEnd, 12, 10), stz = on(S.stairs, S.stairs + 34, 3, 8), wob = noise(x / 11 + 40, z / 11), wet = 1 - ss(36, 52, lk);
+        const w0 = lerp(lerp(2.8, 2.3, shelf), 4.6, Math.max(chute, bog, stz * .6, wet)), w1 = w0 + lerp(8.5, 4.5, shelf) + wob * 1.5 + chute * 3; let t = ss(w0, w1, d); if (s > TRAIL_LEN - 16) t = ss(8, 19, d);
+        if (ridge) h -= ridge * ss(4, 15, d) * (1 - ss(18, 33, d)) * 11; // the ground falls away on both sides
+        if (shelf) { const out = sd * SHELF > 0; h += shelf * (out ? -ss(3, 13, d) * 8 : ss(3, 9, d) * 6) * (1 - ss(17, 33, d)); }
+        let g = ty + noise(x / 2.3, z / 2.3) * lerp(.1, .17, hi) + noise(x / 6, z / 6) * .18 + wet * noise(x / 1.4, z / 1.4) * .14; const ru = (d - .88) / .3; g -= Math.exp(-ru * ru) * (.08 + bog * .13) * (1 - wet) * (1 - stz);
+        g += stairs(s + noise(x / 1.4, z / 1.4) * .35) + washout(s, clamp(sd, -7, 7)) - bog * (.45 + Math.max(0, noise(x / 3, z / 3)) * .35);
+        const sc = on(S.scree, S.scree + 70, 8, 12); if (sc) g += sc * (clamp(sd, -6, 6) * .13 * SHELF + Math.max(0, noise(x / 1.1, z / 1.1)) * .16);
+        if (shelf) g += shelf * clamp(sd, -6, 6) * -.2 * SHELF; const tw = on(S.wash + 34, S.wash + 64, 6, 8); if (tw) g += tw * .42 * Math.sin(s * 1.3) * Math.tanh(sd * 1.6);
+        h = lerp(g, h, t);
+      }
+      return h;
+    },
+    biomes: () => rangeBiomes(), scatter: () => rangeScatter() }
 };
+// ---------- the high range ----------
+// height of the mountainside at each step north; noise bends the contours, ridges and peaks stand on top
+const STEP = [[-330, 9], [-205, 9], [-115, 31], [-38, 58], [42, 90], [122, 119], [208, 150], [330, 182]], SHELF = -1; let pullG = null;
+const pull = (x, z) => { if (!pullG) return 0; const [G, w, g] = pullG, a = clamp((x + HALF) / w, 0, G - 1.001), b = clamp((z + HALF) / w, 0, G - 1.001), i = a | 0, j = b | 0, u = a - i, v = b - j, k = j * G + i; return lerp(lerp(g[k], g[k + 1], u), lerp(g[k + G], g[k + G + 1], u), v) * (1 - ss(HALF - 6, HALF + 30, Math.max(Math.abs(x), Math.abs(z)))); };
+function rangeLand(x, z) {
+  const q = z + noise(x / 95 + 3, z / 95) * 26; let k = 0; while (k < STEP.length - 2 && q > STEP[k + 1][0]) k++; const [a, b] = [STEP[k], STEP[k + 1]], up = ss(-190, -90, z); let h = lerp(a[1], b[1], clamp((q - a[0]) / (b[0] - a[0]), 0, 1));
+  const wx = noise(x / 48 + 31, z / 48) * 16, wz = noise(x / 48, z / 48 + 17) * 16, rg = Math.max(0, 1 - Math.abs(fbm((x + wx) / 105 + 11, (z + wz) / 105, 5)) * 2.6); h += up * rg * rg * 17 + fbm(x / 44, z / 44 + 2, 5) * lerp(2.4, 12, up);
+  const pk = (X, Z, H, R) => { const d = Math.hypot(x - X, z - Z) / R; return d < 1 ? H * (1 - d) ** 1.35 : 0; }; h += pk(222, 28, 52, 92) + pk(-205, 104, 50, 88) + pk(-140, 236, 34, 80) + pk(60, 262, 30, 70) + pk(250, 250, 36, 80);
+  const e = Math.max(Math.abs(x), -z); if (e > 245) h += ss(245, 330, e) * 34 * (.75 + noise(x / 60, z / 60) * .6) * (1 - .7 * ss(100, 200, z)); return h;
+}
+let xD = null, xY = null; // distance to the nearest side track and its height, only while a map is being made
 
 // ---------- arrays ----------
 export const H = new Float32Array(N * N), P = new Float32Array(N * N);
@@ -200,18 +263,20 @@ export async function generate(progress, name = 'valley') {
     }
     if (i % 50 === 0) { progress(.02 + .16 * i / trail.length, 'Cutting the trail'); await breathe(); }
   }
+  xD = xY = null; if (spurs.length) { xD = new Float32Array(N * N).fill(999); xY = new Float32Array(N * N); for (const l of spurs) for (let i = 0; i < l.length - 1; i++) { const a = l[i], b = l[i + 1], dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz, c = v => clamp(Math.floor((v + HALF) / CELL), 0, N - 1);
+    for (let j = c(Math.min(a.z, b.z) - 15), j1 = c(Math.max(a.z, b.z) + 15); j <= j1; j++) for (let k = c(Math.min(a.x, b.x) - 15), k1 = c(Math.max(a.x, b.x) + 15); k <= k1; k++) { const px = k * CELL - HALF - a.x, pz = j * CELL - HALF - a.z, t = clamp((px * dx + pz * dz) / l2, 0, 1), d = Math.hypot(px - dx * t, pz - dz * t), id = j * N + k; if (d < xD[id]) { xD[id] = d; xY[id] = lerp(a.y, b.y, t); } } } }
   // heights
   for (let j = 0; j < N; j++) {
     const z = j * CELL - HALF;
     for (let i = 0; i < N; i++) {
       const id = j * N + i, sd = tD[id], q = tS[id] / 2, k = Math.min(trail.length - 2, q | 0);
-      H[id] = P[id] = cur.cell(i * CELL - HALF, z, sd, Math.abs(sd), tS[id], lerp(trail[k].y, trail[k + 1].y, q - k));
+      H[id] = P[id] = cur.cell(i * CELL - HALF, z, sd, Math.abs(sd), tS[id], lerp(trail[k].y, trail[k + 1].y, q - k), xD ? xD[id] : 999, xD ? xY[id] : 0);
     }
     if ((j & 63) === 0) { progress(.18 + .42 * j / N, 'Raising hills and canyon'); await breathe(); }
   }
   progress(.6, 'Placing rocks and trees'); await breathe();
   cur.biomes(); await breathe();
-  cur.scatter();
+  cur.scatter(); finds.length = 0; if (cur.finds) finds.push(...cur.finds());
   await breathe();
   normals(0, 0, N, N);
   progress(.7, 'Placing rocks and trees'); await breathe();
@@ -252,7 +317,7 @@ function plant(r, density) {
   const step = 5.6;
   for (let gz = -HALF + 6; gz < HALF - 6; gz += step) for (let gx = -HALF + 6; gx < HALF - 6; gx += step) {
     const x = gx + (r() - .5) * step * .95, z = gz + (r() - .5) * step * .95, a = r(), b = r(), v = r();
-    if (Math.max(Math.abs(x), Math.abs(z)) > HALF - 5 || trailDist(x, z) < 4.6 + b * 2 || Math.hypot(x - trail[3].x, z - trail[3].z) < 15) continue;
+    if (Math.max(Math.abs(x), Math.abs(z)) > HALF - 5 || trailDist(x, z) < 4.6 + b * 2 || xD && xD[id(x, z)] < 4.2 + b * 2 || Math.hypot(x - trail[3].x, z - trail[3].z) < 15) continue;
     const h = sample(H, x, z); if (slopeAt(x, z) / 2 > .85 || h < WATER + 1 || a > density(x, z, h, ss(-.35, .4, noise(x / 26, z / 26)))) continue;
     const big = .55 + b * .75; trees.push({ x, z, y: h - .12, s: big, ry: v * 6.28, v: (v * 97 | 0) % 3, r: .2 * big, t: b });
   }
@@ -281,6 +346,27 @@ function frontierScatter() {
   for (let i = 0; i < 520; i++) { const x = (r() * 2 - 1) * (HALF - 20), z = (r() * 2 - 1) * (HALF - 20); if (trailDist(x, z) < 4.8 || pondDist(x, z) < 30 || r() < duneZone(x, z) * .93) continue; addRock(x, z, .3 + r() ** 3 * 3, .4); }
   addLogs([[0, .24, .12], [7, .3, -.2], [14.5, .34, .18]]);
   plant(r, (x, z, h, c) => lerp(.3 + .5 * c, .08 + .3 * c, snowZone(x, z)) * (1 - duneZone(x, z)) * ss(16, 24, riverDist(x, z)) * (pondDist(x, z) < 33 ? 0 : 1) * (1 - ss(62, 76, h) * .8));
+}
+function rangeBiomes() {
+  for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) {
+    const x = (i + .5) / B * 2 * HALF - HALF, z = (j + .5) / B * 2 * HALF - HALF, k = (j * B + i) * 4, g = id(x, z), d = Math.min(Math.abs(tD[g]), xD[g]), main = Math.abs(tD[g]) <= xD[g], s = tS[g], n = noise(x / 5, z / 5), n2 = noise(x / 17, z / 17 + 30), slope = slopeAt(x, z) / 2, h = H[g];
+    const lk = Math.hypot(x + 105, z + 205) + noise(x / 14, z / 14) * 5, shore = 1 - ss(46, 60, lk + n * 3), in_ = (a, b) => main ? ss(a - 8, a, s) * (1 - ss(b, b + 10, s)) : 0, on = 1 - ss(2.2, 4.4, d + n * .9);
+    const mud = clamp(in_(S.bog, S.bogEnd) * (1 - ss(4.5, 8.5, d + n * 1.5)) * 1.1, 0, 1), snow0 = ss(112, 130, h + n2 * 12), ridge = in_(S.ridge, S.ridgeEnd), ice = snow0 * on * Math.max(ridge * ss(.0, .2, noise(x / 8 + 4, z / 8)), ss(.32, .46, noise(x / 11 + 20, z / 11)) * .9);
+    const snow = snow0 * lerp(1, .55 + .45 * ss(.02, .28, noise(x / 15, z / 15 + 50)), on) * (1 - ss(.8, 1.2, slope) * (1 - on)) * (1 - ice);
+    const cliff = ss(.62, .95, slope + n * .08), stone = clamp(Math.max(cliff, shore * .9, ss(58, 100, h + n2 * 16) * .75 * (1 - on * .5), in_(S.stairs, S.stairs + 34) * (1 - ss(8, 16, d)), in_(S.chute, S.chute + 56) * (1 - ss(9, 18, d)), in_(S.scree, S.scree + 70) * (1 - ss(12, 24, d))), 0, 1) * (1 - mud) * (1 - snow0 * (1 - cliff));
+    const free = (1 - mud) * (1 - snow0), tr = on * free * (1 - stone * .55), litter = ss(-.25, .35, n2 + .1) * (1 - tr) * free * (1 - stone) * (1 - ss(50, 80, h));
+    bio[k] = litter * 255; bio[k + 1] = tr * 255; bio[k + 2] = mud * 255; bio[k + 3] = stone * 255; bio2[k] = 0; bio2[k + 1] = snow * 255; bio2[k + 2] = ice * 255; bio2[k + 3] = shore * 255;
+    light[k] = light[k + 1] = light[k + 3] = 255; light[k + 2] = 255 * clamp((1 - tr * 1.3) * free * (1 - stone * 1.2) * (1 - ss(.5, .85, slope)) * (.45 + .55 * ss(-.3, .25, n + noise(x / 14, z / 14))), 0, 1);
+  }
+}
+function rangeScatter() {
+  const r = rng(909), addRock = rockAdder(r), R2 = () => r() < .5 ? -1 : 1, line = (n, a, b, w0, w1, s0, s1, sink = .35) => { for (let i = 0; i < n; i++) { const [x, z] = along(a + r() * (b - a), R2() * (w0 + r() * (w1 - w0))); addRock(x, z, s0 + r() * r() * s1, sink); } };
+  line(70, S.ford - 24, S.ford + 40, 0, 7, .14, .3, .4); line(80, S.stairs - 4, S.stairs + 40, 0, 5, .14, .34, .3); line(170, S.chute, S.chute + 56, 0, 5.5, .28, .8); line(60, S.chute - 6, S.chute + 62, 6, 13, .8, 2.4, .4); line(240, S.scree - 4, S.scree + 76, 0, 11, .1, .26, .4);
+  line(40, S.wash - 4, S.wash + 34, 0, 5, .16, .3); line(110, S.shelf - 10, S.shelfEnd + 10, 5, 12, .5, 2, .4); line(60, S.ridge - 10, S.ridgeEnd + 20, 4.5, 10, .3, 1.2, .4); line(90, S.scree + 90, S.chute - 10, 3, 9, .25, 1.2, .4);
+  for (const l of spurs) for (let i = 0; i < 90; i++) { const p = l[(4 + r() * (l.length - 12)) | 0], o = R2() * (r() < .35 ? r() * 2.4 : 3.4 + r() * 6), k = Math.abs(o) < 2.6 ? .16 + r() * .32 : .4 + r() * r() * 1.8; addRock(p.x - p.tz * o, p.z + p.tx * o, k, .4); }
+  for (let i = 0; i < 700; i++) { const x = (r() * 2 - 1) * (HALF - 20), z = (r() * 2 - 1) * (HALF - 20), g = id(x, z); if (trailDist(x, z) < 4.8 || xD[g] < 4.4) continue; addRock(x, z, .3 + r() ** 3 * (H[g] > 60 ? 4.4 : 2.8), .4); }
+  addLogs([[0, .26, .1], [8, .32, -.18]]);
+  plant(r, (x, z, h, c) => (.34 + .5 * c) * (1 - ss(62, 104, h + noise(x / 20, z / 20) * 14)) * ss(56, 66, Math.hypot(x + 105, z + 205)));
 }
 function valleyScatter() {
   const r = rng(77), addRock = rockAdder(r);

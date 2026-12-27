@@ -24,13 +24,13 @@ const MAPS_ = THREE.ShaderChunk.lights_fragment_maps.replace('radiance += getIBL
 export const U = {
   uN: { value: noise },
   uH: { value: null }, uC: { value: null }, uS: { value: null }, uWater: { value: 0 }, uMapK: { value: 0 }, uB: { value: null }, uL: { value: null }, uDiff: { value: null }, uNrm: { value: null },
-  uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() }, uFogC: { value: new THREE.Color() }, uFogSun: { value: new THREE.Color() }, uFogD: { value: .003 }, uFocus: { value: new THREE.Vector3() }, uIn: { value: 0 }, uUG: { value: new THREE.Color(0) }, uUGp: { value: new THREE.Vector4(0, 0, 0, 1) }, uUGs: { value: new THREE.Vector3(2, .8, 0) }
+  uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() }, uFogC: { value: new THREE.Color() }, uFogSun: { value: new THREE.Color() }, uFogD: { value: .003 }, uFocus: { value: new THREE.Vector3() }, uIn: { value: 0 }, uAmb: { value: new THREE.Color(0) }, uUG: { value: new THREE.Color(0) }, uUGp: { value: new THREE.Vector4(0, 0, 0, 1) }, uUGs: { value: new THREE.Vector3(2, .8, 0) }
 };
 export function makeWorldTextures() {
   U.uH.value = data(H, N, { f: THREE.RedFormat, t: THREE.FloatType, min: THREE.NearestFilter, mag: THREE.NearestFilter });
   U.uC.value = data(ctrl, N); U.uB.value = data(bio, B); U.uS.value = data(bio2, B); refreshWorld(); U.uL.value = data(light, B);
 }
-export function refreshWorld() { for (const k of ['uH', 'uC', 'uB', 'uS', 'uL']) if (U[k].value) U[k].value.needsUpdate = true; U.uWater.value = WATER; U.uMapK.value = MAP === 'frontier' ? 1 : 0; dirty.x0 = dirty.z0 = N; dirty.x1 = dirty.z1 = 0; }
+export function refreshWorld() { for (const k of ['uH', 'uC', 'uB', 'uS', 'uL']) if (U[k].value) U[k].value.needsUpdate = true; U.uWater.value = WATER; U.uMapK.value = MAP === 'frontier' ? 1 : MAP === 'range' ? -1 : 0; dirty.x0 = dirty.z0 = N; dirty.x1 = dirty.z1 = 0; }
 export const LAYERS = ['forrest_ground_01', 'forest_leaves_03', 'rocky_trail_02', 'brown_mud_03', 'rock_face_03', 'rocky_trail', 'aerial_beach_01', 'snow_02', 'river_small_rocks'];
 async function image(url) { const i = new Image(); i.src = url; await i.decode(); return i; }
 export async function loadTextures(progress, size) {
@@ -56,7 +56,7 @@ export function uploadDirty(renderer) {
   d.x0 = d.z0 = N; d.x1 = d.z1 = 0;
 }
 export const GLSL = /*glsl*/`
-uniform highp sampler2D uH; uniform sampler2D uC,uB,uL,uS,uN; uniform float uTime,uWater,uMapK; uniform vec3 uSunDir,uSunCol,uFogC,uFogSun,uFocus; uniform float uFogD,uIn;
+uniform highp sampler2D uH; uniform sampler2D uC,uB,uL,uS,uN; uniform float uTime,uWater,uMapK; uniform vec3 uSunDir,uSunCol,uFogC,uFogSun,uFocus; uniform float uFogD,uIn; uniform vec3 uAmb;
 const float HALF=${HALF.toFixed(2)}, CELL=${CELL.toFixed(2)};
 vec2 wuv(vec2 p){return (p+HALF)/(2.*HALF);}
 float hAt(ivec2 i){return texelFetch(uH,clamp(i,ivec2(0),ivec2(${N - 1})),0).r;}

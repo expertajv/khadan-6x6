@@ -3,7 +3,7 @@ import * as T from '../src/terrain.js'; import { Truck } from '../src/physics.js
 await T.generate(() => { }, 'valley'); T.indexTrees(); const at = s => { const a = T.trailAt(s); return [a.x, a.z, Math.atan2(a.tx, a.tz)]; };
 const mk = (v, s) => { const t = new Truck(); t.apply(derive(clean({ veh: v }))); t.place(...at(s)); for (let i = 0; i < 180; i++) t.update(1 / 60); return t; };
 const steerTo = t => { const p = t.toWorld(0, 1, 0), g = T.trailAt(T.nearestS(p[0], p[2]) + 9), dx = g.x - p[0], dz = g.z - p[2], m = t.m; return T.clamp(2 * Math.atan2(m[0] * dx + m[6] * dz, m[2] * dx + m[8] * dz), -1, 1); };
-for (const v of Deno.args.length ? Deno.args : ['six', 'wagon', 'buggy', 'hauler', 'trail', 'trophy', 'monster']) {
+for (const v of Deno.args.length ? Deno.args : ['six', 'hauler', 'monster']) {
   let t = mk(v, 20); const rest = t.p[1]; t.p[1] += .8; let up = 0, turns = 0, last = -1, set = 0; for (let i = 0; i < 300; i++) { t.update(1 / 60); const d = t.p[1] - rest; if (i > 24) up = Math.max(up, d); if (Math.sign(t.v[1]) !== last && Math.abs(t.v[1]) > .02) { turns++; last = Math.sign(t.v[1]); } if (Math.abs(d) > .02) set = i / 60; }
   t = mk(v, 300); let thr = 0, t30 = 0, dist = 0, az = 0, pr = 0, n = 0, pv = 0; for (let f = 0; f < 900 && !t30; f++) { thr += (1 - thr) * .05 * (t.veh.lag || 1); t.input = { steer: steerTo(t), throttle: thr, brake: 0, hand: false }; t.update(1 / 60); if (t.speed > 8.33) t30 = f / 60; }
   { let b = 0, s0 = t.p.slice(); for (let f = 0; f < 600 && t.speed > .3; f++) { b += (1 - b) * .13; t.input = { steer: steerTo(t), throttle: 0, brake: b, hand: false }; t.update(1 / 60); } dist = Math.hypot(t.p[0] - s0[0], t.p[2] - s0[2]); }

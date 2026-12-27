@@ -9,10 +9,7 @@ const SEAMS = {
   six: { x: [.87, .925], y: 1.205, r: [R(.265, 1.215, .79, 2.17), R(-.63, .265, .79, 2.17), R(1.215, 2.9, .3, 1.378), R(-3.4, -.925, .3, 1.378), R(-1.66, -1.5, 1.21, 1.35)] },
   wagon: { x: [.87, .925], y: 1.205, r: [R(.265, 1.215, .79, 2.17), R(-.63, .265, .79, 2.17), R(1.215, 2.9, .3, 1.378), R(-3.4, -.9, .3, 1.378), R(-.86, -.7, 1.21, 1.35)] },
   hauler: { x: [1.15, 1.24], y: 1.9, r: [R(2.88, 4.14, 1.16, 2.9), R(2.12, 2.88, 1.16, 2.9), R(1, 5, .5, 1.1), R(0, 0, -9, -9), R(0, 0, -9, -9)] },
-  trail: { x: [.735, .8], y: 1.03, r: [R(-.6, .98, .64, 1.99), R(.98, 2.4, .2, 1.185), R(-2.4, -.6, .2, 1.185), R(-1.62, -1.48, .98, 1.12), R(0, 0, -9, -9)] },
-  trophy: { x: [.875, .95], y: 1.16, r: [R(-.78, 1.12, .74, 1.6), R(1.12, 3, .2, 1.325), R(-3, -.78, .2, 1.325), R(-2.18, -2.04, 1.1, 1.24), R(0, 0, -9, -9)] },
-  monster: { x: [.845, .91], y: 1.9, r: [R(-.82, 1.12, 1.46, 2.84), R(1.12, 3.4, .9, 2.065), R(-3.4, -.82, .9, 2.065), R(-1.08, -.92, 1.86, 2.0), R(0, 0, -9, -9)] },
-  buggy: { x: [9, 9.1], y: 9, r: Array(5).fill(R(0, 0, -9, -9)) }
+  monster: { x: [.845, .91], y: 1.9, r: [R(-.82, 1.12, 1.46, 2.84), R(1.12, 3.4, .9, 2.065), R(-3.4, -.82, .9, 2.065), R(-1.08, -.92, 1.86, 2.0), R(0, 0, -9, -9)] }
 };
 export const seamUniforms = key => { const s = SEAMS[key]; return { uSeam: { value: s.r.map(q => new THREE.Vector4(...q)) }, uSeamX: { value: new THREE.Vector3(s.x[0], s.x[1], s.y) } }; };
 export const SEAM_PARS = 'uniform vec4 uSeam[5];uniform vec3 uSeamX;';
@@ -35,7 +32,7 @@ export function details(kit) {
   const cap = (e, x, y, z) => { cyl('black', .046, .046, .016, e * x, y, z, 0, 0, PI / 2, 22); box('black', .02, .02, .07, e * (x + .012), y, z, .005); };
   const antenna = (x, y, z, l = .95) => { cyl('black', .02, .026, .035, x, y + .015, z, 0, 0, 0, 12); cyl('steel', .012, .012, .06, x, y + .06, z, 0, 0, 0, 8); tube('black', [[x, y + .08, z], [x, y + .5 * l, z - .02], [x, y + l, z - .12]], .0045, 10); };
   const wiper = (e, x, y, z, l, a) => { cyl('black', .018, .02, .03, e * x, y, z, PI / 2, 0, 0, 12); bolt(e * x, y, z + .018, 'z', .009); const sx = e > 0 ? -1 : -1; tube('black', [[e * x, y, z + .014], [e * x + sx * l * .3, y + .035, z + .02], [e * x + sx * l * .62, y + .03, z + .004]], .0055, 8); };
-  const plateF = (y, z, d, w = .36, n = 1) => { box('black', w + .02, .13, .012, 0, y, z, .006); box('white', w, .11, .01, 0, y, z + d * .006, .004); both(e => bolt(e * w * .42, y + .035, z + d * .013, 'z', .006)); let k = 11 * n; for (let i = 0; i < 8; i++) { if (i === 3) continue; k = (k * 37 + 13) % 97; const x = (i - 3.5) * w * .105; box('dash', w * .02, .055, .004, x - w * .022, y, z + d * .013, .001); if (k % 2) box('dash', w * .06, .011, .004, x, y + .022, z + d * .013, .001); if (k % 3) box('dash', w * .06, .011, .004, x, y - .022, z + d * .013, .001); if (k % 5) box('dash', w * .02, .055, .004, x + w * .022, y, z + d * .013, .001); } };
+  const plateF = (y, z, d, w = .36, n = 1) => { box('black', w + .02, .13, .012, 0, y, z, .006); box('white', w, .11, .01, 0, y, z + d * .006, .004); both(e => bolt(e * w * .42, y + .035, z + d * .013, 'z', .006)); kit.late ? kit.regArt?.(kit.late, y, z, d, w) : kit.plates.push([y, z, d, w]); };
   const guard = (e, x, y, z, w, h, d) => { for (let i = 0; i < 4; i++) box('black', w + .02, .007, .007, e * x, y - h / 2 + i * h / 3, z, .002); both(q => box('black', .007, h + .01, .03, e * x + q * (w / 2 + .008), y, z - d * .012, .002)); };
   const can = (x, y, z, w, h, d) => { both(e => { for (const a of [.66, -.66]) box('red', .01, .012 + Math.hypot(h, d) * .62, .022, x + e * (w / 2 + .002), y - .01, z, .004, a); box('red', .008, h * .84, .012, x + e * (w / 2 + .001), y, z + d * .43, .003); }); for (const q of [-.03, 0, .03]) box('red', .012, .014, d * .42, x + q * w / .16, y + h / 2 + .032, z - d * .04, .005); for (const q of [-1, 1]) box('red', w * .5, .04, .014, x, y + h / 2 + .014, z - d * .04 + q * d * .2, .004); cyl('black', .026, .03, .04, x, y + h / 2 + .012, z + d * .36, .5, 0, 0, 12); box('black', w + .02, .03, d + .022, x, y + h * .16, z, .004); };
   const hitch = (y, z) => { box('steel', .07, .07, .16, 0, y, z, .008); cyl('steel', .016, .016, .05, 0, y + .05, z - .05, 0, 0, 0, 10); add('chrome', new THREE.SphereGeometry(.03, 16, 12), 0, y + .09, z - .05); both(e => add('steel', new THREE.TorusGeometry(.028, .007, 6, 14), e * .08, y - .01, z - .01, 0, PI / 2)); cyl('black', .03, .03, .05, .17, y + .01, z + .03, PI / 2, 0, 0, 14); box('black', .06, .04, .01, .17, y + .035, z - .002, .004, .5); };
@@ -63,18 +60,6 @@ export function details(kit) {
     wrap('snorkel', c => { if (c.snorkel === 'up') { for (const [x, y, z] of [[.955, 1.62, 1.28], [.955, 2.05, 1.155]]) { box('steel', .06, .025, .11, x - .01, y, z, .006); } for (let i = 0; i < 5; i++) box('black', .088, .006, .012, .94, 2.345 + i * .02, 1.142, .002); } });
     return;
   }
-  if (key === 'buggy') {
-    both(s => {
-      for (const [x, y, z] of [[.3, .73, 1.82], [.44, 1.05, .82], [.5, .5, .6], [.6, 1.0, -.42], [.48, 1.63, .2], [.42, 1.69, -.42], [.4, 1.02, -1.1], [.34, .95, -1.76], [.34, .7, -1.76], [.56, .5, -.5]]) add('steel', new THREE.SphereGeometry(.033, 10, 8), s * x, y, z); // welded joints
-      hose('dash', [[s * .27, .84, -1.36], [s * .2, .94, -1.3], [s * .08, .95, -1.24]], .009); hose('red', [[s * .27, .84, -1.14], [s * .24, .93, -1.2], [s * .12, .86, -1.44]], .006); cyl('steel', .03, .03, .2, s * .42, 1.0, -1.22, .3, 0, 0, 14); cyl('chrome', .031, .031, .02, s * .42, 1.06, -1.2, .3, 0, 0, 14); hose('black', [[s * .42, .9, -1.25], [s * .46, .86, -1.2], [s * .42, .98, -1.32]], .007);
-      box('black', .05, .02, .14, s * .3, 1.22, -.26, .004, -.2); box('chrome', .05, .012, .05, s * .3, .73, .06, .004); for (let i = 0; i < 5; i++) box('dash', .36, .006, .01, s * .3, .78 + i * .1, -.262 - i * .02, .002, -.2);
-    });
-    for (let i = 0; i < 12; i++) box('steel', .48, .006, .012, 0, 1.1 + i * .025, -.688 - i * .009, .002, .35); cyl('steel', .13, .13, .02, 0, 1.24, -.76, PI / 2 + .35, 0, 0, 24); for (let i = 0; i < 6; i++) { const a = i / 6 * 2 * PI; box('dash', .1, .03, .008, Math.cos(a) * .07, 1.24 + Math.sin(a) * .07, -.775, .003, 0, 0, a); }
-    cyl('black', .1, .1, .03, .12, .92, -1.55, PI / 2, 0, 0, 22); add('dash', new THREE.TorusGeometry(.13, .008, 6, 30), .05, .87, -1.57); cyl('red', .045, .045, .26, -.02, .66, -.42, 0, 0, PI / 2, 16); cyl('black', .02, .02, .05, .14, .66, -.42, 0, 0, PI / 2, 10); box('black', .2, .16, .14, -.2, .6, 1.12, .015); both(s => cyl(s > 0 ? 'red' : 'dash', .012, .012, .03, -.2 + s * .06, .69, 1.12, 0, 0, 0, 8));
-    wrap('skin', c => { if (c.skin === 'bare') return; both(s => { for (const [z, y] of [[.74, .6], [.74, .95], [.4, .58], [.1, .57], [.1, .92], [-.36, .59], [-.36, .9]]) { cyl('chrome', .014, .014, .006, s * .602, y, z, 0, 0, PI / 2, 12); box('dash', .004, .003, .02, s * .606, y, z, .001); } }); });
-    wrap('cargo', c => { if (c.cargo === 'spare') can(.44, 1.2, -.85, .13, .3, .24); });
-    return;
-  }
   if (key === 'hauler') {
     both(s => {
       for (const y of [1.3, 1.75, 2.55]) { hinge(s, 1.218, y, 4.06 - (y > 2 ? .1 : 0)); hinge(s, 1.218, y, 2.8); } row('paint', [s * 1.216, 1.13, 3.0], [s * 1.216, 1.13, 2.1], 9, 'x', .009); row('paint', [s * 1.216, 2.95, 4.0], [s * 1.216, 2.95, 2.1], 19, 'x', .009); marker(s, 1.216, 1.42, 4.12);
@@ -85,11 +70,11 @@ export function details(kit) {
       box('black', 1.1, .02, .26, s * .56, 3.0, 4.2, .006, .35);
     });
     ['red', 'yellow', 'black'].forEach((m, j) => { const p = []; for (let i = 0; i <= 70; i++) { const t = i / 70, a = t * 14 * PI; p.push([-.3 + j * .3 + Math.cos(a) * .05, 1.7 + Math.sin(a) * .05 - Math.sin(t * PI) * .16, 1.98 - t * 1.1]); } tube(m, p, .012, 150, .5); });
-    row('chrome', [-1.05, 1.78, 4.262], [1.05, 1.78, 4.262], 12, 'z', .009); plateF(.86, 4.375, 1, .46, 7); plateF(1.1, -4.405, -1, .46, 7); hitch(.86, -4.5); antenna(1.0, 3.06, 2.3, 1.1); box('chrome', .34, .05, .02, 0, 1.86, 4.255, .01);
+    both(e => row('chrome', [e * .56, 1.78, 4.262], [e * 1.05, 1.78, 4.262], 4, 'z', .009)); plateF(.86, 4.375, 1, .46, 7); plateF(1.1, -4.405, -1, .46, 7); hitch(.86, -4.5); antenna(1.0, 3.06, 2.3, 1.1); 
     wrap('cargo', c => { if (c.cargo !== 'canopy') return; both(s => { for (let i = 0; i < 5; i++) { const z = .55 - i * 1.0; tube('wood', [[s * 1.232, 2.5, z], [s * 1.245, 2.32, z - .5], [s * 1.232, 2.5, z - 1.0]], .008, 10); tube('wood', [[s * 1.24, 2.33, z - .5], [s * 1.25, 1.9, z - .5], [s * 1.255, 1.6, z - .5]], .007, 6); } for (let i = 0; i < 4; i++) { latch(s, 1.222, 2.12, .7 - i * 1.29); for (const q of [-.4, 0, .4]) box('paint', .02, .46, .06, s * 1.217, 1.95, .18 - i * 1.29 + q, .008); } }); });
     return;
   }
-  // trail, trophy, monster: positions come from the body's own measurements
+  // monster: positions come from the body's own measurements
   const { w, belt, nose, tail, ws, wt, roof, back, sill, sillR, AR } = kit.size, race = key === 'trophy', mon = key === 'monster', trail = key === 'trail', x = w + .04, F = veh.axles[0], B = veh.axles[1];
   both(e => {
     if (!race) { hinge(e, x, belt - .12, ws - .06); hinge(e, x, sill + .17, ws - .06); } marker(e, x - .002, belt - .1, nose - .2); marker(e, x - .002, belt - .1, tail + .2); latch(e, x, belt - .035, nose - .42); box('black', .005, .06, .21, e * (x - .002), belt - .1, back + .3, .016); cyl('dash', .01, .01, .008, e * x, belt - .15, back + .24, 0, 0, PI / 2, 12);

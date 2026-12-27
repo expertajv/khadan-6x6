@@ -7,12 +7,13 @@ A realistic 3D off-road driving game that runs in the browser. Read the ground, 
 It needs a desktop browser with WebGL 2 (Chrome, Edge, Brave, Safari or Firefox) and an internet connection. Phones get touch buttons, but the game is built for a computer.
 
 ## What's in it
-- **Seven vehicles:** 6x6 pickup, 4x4 wagon, dune buggy, 8x8 hauler, small trail 4x4, desert racer and monster truck
-- **Two maps:** The Valley (forest, deep mud, boulders, ledges) and The Frontier (river, dunes, rock stairs, snow and ice)
-- **Career:** 14 missions with medals, money and parts to buy, or free drive with everything unlocked
-- **Garage:** bodies, tyres, engines, suspension, paint, cabin and driver
+- **Three vehicles:** 6x6 pickup, 8x8 hauler and monster truck, each with its own parts, cabin and records
+- **Three maps:** The Valley (forest, deep mud, boulders, ledges), The Frontier (river, dunes, rock stairs, snow and ice) and The High Range (a 2.5 km mountain climb with a lake ford, bog, boulder chute, shelf roads and a snow ridge, plus three side tracks and ten hidden cairns)
+- **Career:** 19 missions with medals, money and parts to buy, or free drive with everything unlocked
+- **Garage:** bodies, tyres, engines, suspension, paint, styling, cabin and driver
 - **Light and particles:** sun shafts through trees and dust, headlight beams, mud, sand, spray, leaves and fireflies
-- **Mechanics:** four-tyre grip model, turbo and torque converter, engine braking, anti-lock brakes, brake and engine heat, drive-shaft twist
+- **Saving:** trucks, career, records and the drive in progress are kept in the browser, and a progress code moves them to another one
+- **Mechanics:** a grip model for every tyre, automatic and manual gearboxes, hill start and hill descent, turbo and torque converter, engine braking, anti-lock brakes, brake and engine heat, drive-shaft twist
 - **Crash damage:** bent panels, broken glass, lost parts and mechanical wear
 
 ## Controls
@@ -22,7 +23,10 @@ It needs a desktop browser with WebGL 2 (Chrome, Edge, Brave, Safari or Firefox)
 | Space | Handbrake |
 | C | Change camera |
 | Q, E | Look left, right |
-| G | Low range |
+| G, Y | Low range, hill descent |
+| K, J | Gear up, down (also in Automatic) |
+| V | Automatic, manual, or manual with clutch |
+| Shift, I | Clutch, start the engine |
 | 1 2 3 4 | Diff locks |
 | Z, X | Tyre pressure down, up |
 | F | Winch |

@@ -14,13 +14,14 @@ export class Truck {
     this.p = [0, 0, 0]; this.q = [0, 0, 0, 1]; this.v = [0, 0, 0]; this.w = [0, 0, 0]; this.m = new Float64Array(9);
     this.pressure = 1.8; this.low = false; this.lock = []; this.winch = null; this.wind = 0; this.center = true; this.assist = true;
     this.rpm = 750; this.gear = 1; this.shiftT = 0; this.steer = 0; this.load = 0; this.impact = 0; this.scrape = 0; this.scrapeAt = null; this.speed = 0; this.flood = 0; this.ext = []; this.towed = false; this.other = null; this.health = 1; this.boost = 0; this.btemp = 20; this.bheat = 0; this.etemp = 88; this.abs = false; this.twist = 0; this.airT = 0; this.vair = 0; this.landed = 0; this.hits = []; this.hcd = []; this.clock = 0; this.calm = .6;
+    this.hold = 0; this.lk = 0; this.sway = 0; this.hsa = 0; this.hdc = false; this.hdcOn = false; // auto: seconds left in a gear chosen by hand, converter lock-up, anti-roll bar released, hill start and hill descent
     this.box = 'auto'; this.clutch = 0; this.pedal = 0; this.bite = 0; this.ct = 0; this.stalled = false; // box: auto, manual (clutch works itself) or clutch
     this.input = { throttle: 0, brake: 0, steer: 0, hand: false }; this.reverse = false;
     this.apply(derive(DEFAULT));
   }
   apply(d) { // fit a build from the garage
     const V = d.veh; if (this.veh !== V) { this.veh = V; this.wheels = []; this.lock = V.axles.map(() => false); this.winch = null; this.hits.length = 0; V.axles.forEach((z, a) => [1, -1].forEach(s => this.wheels.push({ x: s * V.track, z, a, side: s, hp: 1, rk: 1, toe: 0, camber: 0, off: false, flat: false, cd: 0, q: V.R0, dq: 0, w: 0, ang: 0, steer: 0, N: 0, dl: 0, ds: 0, hit: false, slip: 0, soft: 0, mud: 0, sand: 0, snow: 0, ice: 0, rock: false, water: 0, cx: 0, cy: 0, cz: 0, hx: 0, hy: 0, hz: 0, bottom: 0, nx: 0, ny: 1, nz: 0 }))); }
-    this.mass = d.mass; const k = d.mass / V.kg; this.I = V.I.map(i => i * k); this.com = d.com; this.R = d.R; this.lift = d.lift; this.spring = d.spring; this.damp = d.damp; this.track = d.track; this.tyre = d.tyre; this.tq = d.tq; this.brk = d.brk ?? 1; this.stq = d.stq ?? 1; this.fin = d.fin; this.voice = d.voice; this.scrapeMu = d.scrape; this.intake = this.intake0 = d.intake; this.pull = d.pull; this.rsteer = d.rsteer; this.wing = d.wing; this.smoke = d.smoke;
+    this.mass = d.mass; const k = d.mass / V.kg; this.I = V.I.map(i => i * k); this.com = d.com; this.R = d.R; this.lift = d.lift; this.spring = d.spring; this.damp = d.damp; this.track = d.track; this.tyre = d.tyre; this.tq = d.tq; this.brk = d.brk ?? 1; this.stq = d.stq ?? 1; this.fin = d.fin; this.voice = d.voice; this.scrapeMu = d.scrape; this.intake = this.intake0 = d.intake; this.pull = d.pull; this.rsteer = d.rsteer; this.smoke = d.smoke;
     this.sc = V.kg / this.wheels.length / 1066.7; this.hubM = 170 * (d.R / .5) ** 2 * this.sc; this.bump = Math.min(V.R0 + V.up, V.arch - d.R); // sc: how this vehicle's wheel load compares with the 6x6
     for (const w of this.wheels) w.x = w.side * d.track;
     this.hull = V.hull.map(p => d.bumper !== 'steel' && p[2] > 2.6 ? [p[0], p[1] + (d.bumper === 'stub' ? .1 : 0), p[2] - (d.bumper === 'stub' ? .2 : .08)] : p); if (d.tall) for (const x of [-.8, .8]) for (const z of [-1, -V.box[2] + .2]) this.hull.push([x * V.track / .86, d.tall, z]);
@@ -30,7 +31,7 @@ export class Truck {
   place(x, z, yaw) {
     let y = -1e9; for (const w of this.wheels) { const c = Math.cos(yaw), s = Math.sin(yaw); y = Math.max(y, sample(P, x + c * w.x + s * w.z, z - s * w.x + c * w.z)); }
     this.q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]; this.rot(); const m = this.m, c = this.com;
-    this.p = [x + m[2] * c[2], y + c[1] + this.lift + this.R - this.veh.R0 + .12, z + m[8] * c[2]]; this.v = [0, 0, 0]; this.w = [0, 0, 0]; this.flood = 0; this.winch = null; this.reverse = false; this.gear = this.box === 'clutch' ? 0 : 1; this.stalled = false; this.rpm = Math.max(this.rpm, 750); this.bite = this.ct = this.shiftT = 0; this.airT = this.landed = this.twist = 0; this.hits.length = 0; this.calm = this.clock + .6;
+    this.p = [x + m[2] * c[2], y + c[1] + this.lift + this.R - this.veh.R0 + .12, z + m[8] * c[2]]; this.v = [0, 0, 0]; this.w = [0, 0, 0]; this.flood = 0; this.winch = null; this.reverse = false; this.gear = this.box === 'clutch' ? 0 : 1; this.stalled = false; this.rpm = Math.max(this.rpm, 750); this.bite = this.ct = this.shiftT = this.hold = this.lk = 0; this.airT = this.landed = this.twist = 0; this.hits.length = 0; this.calm = this.clock + .6;
     for (const w of this.wheels) { w.q = this.veh.R0 - .05 - this.lift; w.dq = w.w = w.dl = w.ds = 0; }
   }
   pose(q, steer) { // stand still on a flat floor at the origin, for the garage
@@ -51,9 +52,13 @@ export class Truck {
       else if (!w.rock && mv > .05) track(w.cx, w.cz, (3 + slip * 5) * mv, 0);
     }
   }
-  setBox(b) { this.box = b; this.reverse = false; this.gear = b === 'clutch' && Math.abs(this.speed) < 2 ? 0 : Math.max(1, this.gear); this.stalled = false; this.rpm = Math.max(this.rpm, 750); this.bite = this.ct = this.shiftT = 0; }
+  setBox(b) { this.box = b; this.reverse = false; this.gear = b === 'clutch' && Math.abs(this.speed) < 2 ? 0 : Math.max(1, this.gear); this.stalled = false; this.rpm = Math.max(this.rpm, 750); this.bite = this.ct = this.shiftT = this.hold = this.lk = 0; }
   // manual shift, one step up or down through R N 1 2 3 4 5 6; returns why not, or nothing when it worked
   shift(d) {
+    if (this.box === 'auto') { // the driver can overrule the automatic; it keeps the gear for a while, then goes back to deciding
+      const g = this.gear + d; if (this.reverse) return 'reverse'; if (g < 1 || g > 6) { this.hold = 14; return 'end'; }
+      if (d < 0 && this.speed > 0 && this.speed / this.R * GEARS[g - 1] * (this.low ? LOW : 1) * FINAL * this.fin * 9.549 > 5200) return 'fast';
+      this.gear = g; this.shiftT = d > 0 ? .55 : .45; this.hold = 14; return; }
     const at = this.reverse ? -1 : this.gear, to = clamp(at + d, -1, 6); if (to === at) return 'end';
     if (this.box === 'clutch' && to !== 0 && this.pedal < .6 && !this.stalled) return 'clutch';
     if (to === -1 && this.speed > 1.2 || to === 1 && this.speed < -1.2) return 'moving';
@@ -74,8 +79,9 @@ export class Truck {
       const c = foot ? this.clutch : 0; this.pedal = clamp(this.pedal + clamp(c - this.pedal, -1.7 * h, 9 * h), 0, 1);
       const want = !this.gear ? 0 : foot ? ss(.72, .12, this.pedal) : this.shiftT > 0 ? 0 : Math.max(ss(680, 1500, this.rpm), ss(620, 900, tw)); this.bite += clamp(want - this.bite, -14 * h, (foot ? 14 : 4.5) * h);
       if (!foot && this.shiftT > 0) thr = tw > this.rpm + 80 && tw < 5200 ? .7 : 0; } // lift for an upshift, blip for a downshift
-    else if (!this.reverse && this.shiftT < 0) { const up = 2600 + thr * 2000, dn = 1150 + thr * 1100;
-      if (this.rpm > up && tw > up * .82 && this.gear < 6) { this.gear++; this.shiftT = .7; } else if (tw < dn && this.gear > 1 && tw * GEARS[this.gear - 2] / GEARS[this.gear - 1] < up * .8) { this.gear--; this.shiftT = .5; } }
+    else if (!this.reverse && this.shiftT < 0) { const slope = this.m[5], hill = thr < .08 ? ss(.08, .2, -slope) : 0, up = 2600 + thr * 2000 + hill * 1700, dn = 1150 + thr * 1100 + hill * 800; // down a hill it holds a low gear so the engine does the braking
+      if (this.hold > 0) { if (Math.abs(slope) < .12 && thr < .75 && Math.abs(fwd) > 1) this.hold -= h; if (tw > 5150 && this.gear < 6) { this.gear++; this.shiftT = .5; } else if (this.gear > 1 && (tw < 420 && thr > .3 || thr > .97 && tw < 1500)) { this.gear--; this.shiftT = .5; } }
+      else if (this.rpm > up && tw > up * .82 && this.gear < 6) { this.gear++; this.shiftT = .7; } else if (tw < dn && this.gear > 1 && tw * GEARS[this.gear - 2] / GEARS[this.gear - 1] < up * .8) { this.gear--; this.shiftT = .5; } }
     const e = this.rpm / 9.549, sr = tw / Math.max(this.rpm, 300), cut = this.rpm > 5400 ? 0 : 1;
     const idle = clamp((780 - this.rpm) * .8, 0, 160), curve = this.tq * (.84 + .2 * this.boost) * (1 - .4 * ss(112, 128, this.etemp)) * (this.health < .7 ? .42 + .83 * this.health : 1) * (480 + 260 * Math.sin(clamp((this.rpm - 600) / 4600, 0, 1) * Math.PI));
     let eng = this.flood > 1 ? -60 : (thr * curve * cut + idle - (18 + this.rpm * .022) * (1 - thr * .7));
@@ -85,7 +91,10 @@ export class Truck {
       const cap = (this.stalled ? 300 : 1250) * this.tq * this.bite, slip = this.rpm / 9.549 - avg * ratio, g = ratio * ratio * .56 * es / (n * (20 * (this.R / .5) ** 3 * sc + .42 * es * ratio * ratio / (3 * n)));
       const c = clamp(this.ct + slip * .4 / (h * (1 / .42 + g)), -cap, cap); this.ct += (c - this.ct) * .25; if (!this.bite) this.ct = 0; pump = turb = c;
       if (foot && !this.stalled && this.rpm < 430 && this.bite > .25) { this.stalled = true; this.rpm = 0; }
-    } else if (sr < 1) { const c = .0125 * this.tq * e * e * Math.min(1, (1 - sr) * 9); pump = c; turb = c * (1 + 1.55 * (1 - sr) ** 1.7); } else { const c = -(this.low ? .0075 : .0034) * (e * e + 4000) * Math.min(1, (sr - 1) * 5); pump = c; turb = c; }
+    } else { if (sr < 1) { const c = .0125 * this.tq * e * e * Math.min(1, (1 - sr) * 9); pump = c; turb = c * (1 + 1.55 * (1 - sr) ** 1.7); } else { const c = -(this.low ? .0075 : .0034) * (e * e + 4000) * Math.min(1, (sr - 1) * 5); pump = c; turb = c; }
+      // lock-up: above walking pace a clutch joins the converter's two halves, so nothing is lost and the engine can hold the truck back
+      const on = !this.reverse && this.shiftT < 0 && tw > (this.lk > .5 ? 1000 : 1250) && sr > .8 && this.flood <= 1; this.lk += clamp((on ? 1 : 0) - this.lk, -9 * h, 1.8 * h);
+      if (this.lk > .01) { eng -= (1 - thr) * ss(1000, 1900, this.rpm) * this.rpm * (this.low ? .06 : .034) * this.lk; const cap = 1150 * this.tq * this.lk, slip = e - avg * ratio, g = ratio * ratio * .56 * es / (n * (20 * (this.R / .5) ** 3 * sc + .42 * es * ratio * ratio / (3 * n))); const c = clamp(this.ct + slip * .4 / (h * (1 / .42 + g)), -cap, cap); this.ct += (c - this.ct) * .25; pump = pump * (1 - this.lk) + c; turb = turb * (1 - this.lk) + c; } else this.ct = 0; }
     if (!man && this.shiftT > .45) turb *= .4;
     this.rpm = this.stalled ? 0 : clamp(this.rpm + (eng - pump) / .42 * h * 9.549, this.flood > 1 || foot ? 0 : 500, 5700); this.load = lerp(this.load, thr, Math.min(1, h * 10));
     this.boost += (thr * clamp((this.rpm - 900) / 1700, 0, 1) - this.boost) * Math.min(1, h * (thr > this.boost ? 1.9 : 5)); this.twist += (turb * ratio / tr * es * (this.towed ? 0 : 1) - this.twist) * Math.min(1, h * 9);
@@ -93,6 +102,9 @@ export class Truck {
     { const sp = Math.abs(fwd), wet = this.wheels.some(w => w.water > .15) ? 1 : 0, leak = this.health < .7 ? 1 + (.7 - this.health) * 2 : 1; this.etemp += h * ((thr * clamp(this.rpm / 3200, .3, 1.3)) * 1.15 * leak - (this.etemp - 78) * (.0165 + .0022 * sp + wet * .03)); this.btemp += h * (this.bheat / (this.mass * 1.6) - (this.btemp - 20) * (.016 + .0022 * sp + wet * .25)); }
     const T = (this.towed ? 0 : 1) * turb * ratio * (this.low ? .8 : .56) * es / n, wh = this.wheels, iw = 20 * (this.R / .5) ** 3 * sc, inertia = iw + .42 * es * ratio * ratio / (3 * n), bk = sc * this.R / .5;
     const fade = 1 - .4 * ss(330, 620, this.btemp); let bt = brk * 8200 * bk * this.brk * fade; this.bheat = 0; this.abs = false; if (!this.towed && thr < .04 && brk < .04 && Math.abs(fwd) < .45 && (!foot || !this.gear || this.pedal > .5)) bt = 6500 * bk;
+    // hill start: hold the brakes for a moment while the engine takes up the load. Hill descent: walk down without touching a pedal
+    { const dir = this.reverse ? -1 : 1, sp = fwd * dir, up = this.m[5] * dir; if (sp > .3 || thr < .04 || Math.abs(up) < .06) this.hsa = 1.6; else if (!foot && !this.towed && this.hsa > 0 && sp < -.02 && up > .06) { this.hsa -= h; bt = Math.max(bt, 9000 * bk); }
+      this.hdcOn = this.hdc && !this.towed && thr < .05 && up < -.07 && sp > .3; if (this.hdcOn) bt = Math.max(bt, clamp((sp - 1.7) * .55, 0, .8) * 8200 * bk * this.brk * fade); }
     // drive torque and road torque, then brakes that can only stop a wheel
     for (const w of wh) {
       if (w.off) continue; const w0 = w.w; w.w += (T - w.Fl * this.R * w.rk) / inertia * h; let b = bt * (w.a ? .85 : 1.3);
@@ -107,12 +119,13 @@ export class Truck {
     const k = this.center || this.low ? .6 : .03, A = this.veh.axles.map((_, a) => (wh[a * 2].w + wh[a * 2 + 1].w) / 2), m = A.reduce((p, q) => p + q) / A.length;
     for (const w of wh) w.w += (m - A[w.a]) * k;
     // a wheel sped up or stopped in the air turns the truck the other way: throttle lifts the nose, brakes drop it
-    // (only in a real jump: a single wheel hanging off a rock must not tip a light buggy over)
+    // (only in a real jump: a single wheel hanging off a rock must not tip a truck over)
     if (this.airT > .1) { let f = 0; for (const w of wh) if (!w.off) f -= iw * (w.dw || 0) / h; f = clamp(f, -2.2 * this.I[0], 2.2 * this.I[0]); this.T[0] += this.m[0] * f; this.T[1] += this.m[3] * f; this.T[2] += this.m[6] * f; }
   }
   step(h) {
     this.clock += h; const p = this.p, v = this.v, w3 = this.w, G = 9.81; this.rot(); const m = this.m; this.F = [0, -this.mass * G, 0]; this.T = [0, 0, 0];
     const ux = m[1], uy = m[4], uz = m[7], R = this.R, com = this.com, pf = clamp((2.6 - this.pressure) / 1.8, 0, 1);
+    this.sway += clamp((this.low && Math.abs(this.speed) < 7 ? 1 : 0) - this.sway, -3 * h, h); // low range releases the front anti-roll bar so the axle can follow the rocks
     this.speed = v[0] * m[2] + v[1] * m[5] + v[2] * m[8]; const spd = Math.hypot(v[0], v[1], v[2]);
     const maxS = lerp(.62, .16, clamp(Math.abs(this.speed) / 22, 0, 1)), tgt = this.input.steer * maxS; { const k = h * .95 * this.stq * (this.veh.rate || 1); this.steer += clamp(tgt - this.steer, -k, k); }
     const V0 = this.veh, sc = this.sc, R0 = V0.R0, ks = 64000 * sc * .165 / V0.def * this.spring, q0 = R0 - this.lift - V0.def / this.spring, qb = this.bump, mh = this.hubM, ty3 = this.tyre, ww = R / .5, kt = (150000 + 150000 * this.pressure) * sc, Nref = 10464 * sc, last = V0.axles.length - 1, n2 = this.wheels.length, rear = this.rsteer ? -.45 * (1 - ss(3, 9, Math.abs(this.speed))) : 0;
@@ -161,7 +174,7 @@ export class Truck {
       const c0 = (w.dq > 0 ? 8500 : 15000) * sc * this.damp, kn = .45, hs = V0.hold || .28, dv = Math.abs(w.dq); let Fs = ks * (w.q - q0) + Math.sign(w.dq) * c0 * (dv < kn ? dv : kn + (dv - kn) * hs); // firm at low speed, gives way on sharp hits
       if (w.q > qb && w.dq > 3 && w.cd < this.clock && this.calm < this.clock) { w.cd = this.clock + .35; this.hits.push({ wheel: w.a * 2 + (w.side > 0 ? 0 : 1), v: w.dq + .6 }); } if (w.q > qb) Fs += (w.q - qb) * 420000 * sc; if (w.q < q0 - .02) Fs += (w.q - q0 + .02) * 190000 * sc;
       // axle link: a solid axle shares some movement between its two wheels
-      const o = this.wheels[w.a * 2 + (w.side > 0 ? 1 : 0)]; Fs += (w.q - o.q) * V0.link * sc * (w.a ? 1 : 1.6); Fs = clamp(Fs, -45000 * sc, 140000 * sc);
+      const o = this.wheels[w.a * 2 + (w.side > 0 ? 1 : 0)]; Fs += (w.q - o.q) * V0.link * sc * (w.a ? 1 : 1.6 - .95 * this.sway); Fs = clamp(Fs, -45000 * sc, 140000 * sc);
       const rk = this.twist * .5 / n2 / V0.track * w.side; w.dq += (up - Fs - rk - mh * G * uy) / mh * h; w.q += w.dq * h; if (w.q > qb + .1) { w.q = qb + .1; w.dq = Math.min(0, w.dq); } if (w.q < R0 - .38 - this.lift) { w.q = R0 - .38 - this.lift; w.dq = Math.max(0, w.dq); }
       this.force(ux * (Fs + rk), uy * (Fs + rk), uz * (Fs + rk), hx, hy, hz);
       const wl = waterLevel(hx, hz); w.water = clamp(wl - (hy - R), 0, 2 * R + .4); if (w.water > 0) { const V = this.velAt(hx, hy, hz), fl = flowAt(hx, hz); if (fl) { V[0] -= fl[0]; V[2] -= fl[1]; } const k = 260 * w.water * Math.sqrt(sc), q = k * (1 + Math.hypot(V[0], V[2]) * .5); this.force(-V[0] * q, w.water * 900 * ww * ww - V[1] * k, -V[2] * q, hx, hy, hz); }
@@ -196,7 +209,7 @@ export class Truck {
       const nx = m[0] * ax + m[2] * az, nz = m[6] * ax + m[8] * az, V = this.velAt(t.x, y, t.z), vn = V[0] * nx + V[2] * nz, F = clamp(Math.min(d, .6) * 800000 * bs - vn * 32000 * bs, 0, 700000 * bs);
       this.force(nx * F - V[0] * 300 * bs, 0, nz * F - V[2] * 300 * bs, t.x, p[1] - .15, t.z); if (vn < -1.4 && !(t.cd > this.clock) && this.calm < this.clock) { t.cd = this.clock + .35; this.hits.push({ p: [clamp(lx, -box[0] + .1, box[0] - .1), V0.R0 + .5 * V0.wheelK, clamp(lz, -box[2] + .05, box[1] - .05)], n: [ax, 0, az], v: -vn, post: true }); } if (vn < -.6) this.impact = Math.max(this.impact, -vn); t.shake = Math.max(t.shake || 0, -vn);
     }
-    const air = .9 * spd * Math.sqrt(bs) + .3 * box[0] * 3.2 * spd; if (this.wing) this.F[1] -= 1.6 * this.speed ** 2; this.F[0] -= v[0] * air; this.F[1] -= v[1] * air; this.F[2] -= v[2] * air;
+    const air = .9 * spd * Math.sqrt(bs) + .3 * box[0] * 3.2 * spd; this.F[0] -= v[0] * air; this.F[1] -= v[1] * air; this.F[2] -= v[2] * air;
     // world edge
     for (const a of [0, 2]) { const e = Math.abs(p[a]) - (HALF - 14); if (e > 0) this.F[a] -= Math.sign(p[a]) * e * 60000 * bs + v[a] * 4000 * bs; }
     // engine drowns if the intake stays under water

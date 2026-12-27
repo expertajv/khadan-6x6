@@ -4,7 +4,7 @@ import * as T from './terrain.js';
 import { patch } from './materials.js';
 import { Truck, couple } from './physics.js';
 import { buildTruck } from './truckmodel.js';
-import { clean, derive } from './build.js';
+import { clean, derive, PRESETS } from './build.js';
 import { MISSIONS, KINDS, MEDALS, MULT, plan, medalFor, rupees } from './career.js';
 import { VEHICLES } from './vehicles.js';
 
@@ -42,6 +42,6 @@ export function results(run, time, S, career) { // work out medal and pay, bank 
   return { rows, title: medal > old && old ? 'New best medal' : 'Mission complete', news: r.opened.length ? `New missions: ${r.opened.map(q => q.name).join(', ')}` : career.count === MISSIONS.length && r.first ? 'Every mission complete.' : '' };
 }
 export function boardHTML(career) {
-  const card = m => { const open = career.open(m), d = career.done[m.id] || 0, need = m.after - career.count; return `<article class="mis${open ? '' : ' shut'}"><h3>${m.name}</h3><p class="k">${KINDS[m.kind]}${m.time === 'Night' ? ', at night' : ''}${m.lend ? `. ${VEHICLES[m.lend === 'Dune runner' ? 'buggy' : 'hauler'].name} lent to you` : ''}</p><p>${m.text}${m.kind === 'rescue' && open ? ' Heavy vehicles pull best.' : ''}</p><div class="mf"><span>${d ? `<b>${MEDALS[d]}</b>, again for ${rupees(career.reward(m, 1))}` : `${rupees(m.pay)} to ${rupees(m.pay * MULT[3])}`}</span>${open ? `<button data-go="${m.id}"${d ? '' : ' class="hot"'}>${d ? 'Play again' : 'Start'}</button>` : `<span class="need">Finish ${need} more</span>`}</div></article>`; };
+  const card = m => { const open = career.open(m), d = career.done[m.id] || 0, need = m.after - career.count; return `<article class="mis${open ? '' : ' shut'}"><h3>${m.name}</h3><p class="k">${KINDS[m.kind]}${m.time === 'Night' ? ', at night' : ''}${m.lend ? `. ${VEHICLES[PRESETS[m.lend].veh || 'six'].name} lent to you` : ''}</p><p>${m.text}${m.kind === 'rescue' && open ? ' Heavy vehicles pull best.' : ''}</p><div class="mf"><span>${d ? `<b>${MEDALS[d]}</b>, again for ${rupees(career.reward(m, 1))}` : `${rupees(m.pay)} to ${rupees(m.pay * MULT[3])}`}</span>${open ? `<button data-go="${m.id}"${d ? '' : ' class="hot"'}>${d ? 'Play again' : 'Start'}</button>` : `<span class="need">Finish ${need} more</span>`}</div></article>`; };
   return Object.entries(T.MAPS).map(([k, v]) => `<section><h4>${v.name}</h4><div class="grid">${MISSIONS.filter(m => m.map === k).map(card).join('')}</div></section>`).join('');
 }

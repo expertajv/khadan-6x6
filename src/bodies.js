@@ -1,6 +1,7 @@
-// Bodies for the buggy and the hauler, and the back half of the wagon. Same helpers and materials as truckmodel.js.
+// Body of the hauler, and the back half of the wagon. Same helpers and materials as truckmodel.js.
 import * as THREE from 'three';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { seat } from './cabin.js';
 
 export function wagonRear({ box, cyl, tube, both, plate, hole, add, make, PI }) {
   box('black', 1.62, .04, 1.1, 0, 1.0, -1.46, .01); both(s => box('paint', .03, .4, 1.1, s * .8, 1.2, -1.46, .01)); box('paint', 1.7, .52, .05, 0, 1.14, -2.03, .02);
@@ -15,34 +16,9 @@ export function wagonRear({ box, cyl, tube, both, plate, hole, add, make, PI }) 
   };
 }
 
-export function buggyBody({ lamp, box, cyl, tube, both, plate, add, make, PI, V }) {
-  // main tubes: floor, sills, hoops, nose and engine bay
-  const T = (p, r = .025, t = .16, m = 'paint') => tube(m, p, r, 44, t);
-  both(s => {
-    T([[s * .3, .72, 1.82], [s * .36, .54, 1.2], [s * .5, .5, .6], [s * .56, .5, -.5], [s * .34, .56, -1.1], [s * .34, .7, -1.78]], .03);
-    T([[s * .3, .74, 1.82], [s * .33, .92, 1.5], [s * .42, 1.06, .85], [s * .6, 1.0, .1], [s * .62, .98, -.42], [s * .4, 1.02, -1.1], [s * .34, .95, -1.76]], .025);
-    T([[s * .44, 1.05, .82], [s * .5, 1.5, .42], [s * .48, 1.64, .18], [s * .46, 1.68, -.4], [s * .4, 1.3, -1.1], [s * .34, .95, -1.76]], .023);
-    T([[s * .56, .5, -.42], [s * .6, 1.0, -.42], [s * .5, 1.55, -.42], [s * .42, 1.69, -.42]], .032); T([[s * .5, .5, .6], [s * .44, 1.05, .82]], .022); T([[s * .57, .52, .45], [s * .6, 1.0, -.38]], .02); T([[s * .34, .7, -1.76], [s * .34, .96, -1.76]], .022); T([[s * .46, 1.66, -.4], [-s * .5, 1.02, -.44]], .02);
-    box('trim', .42, .12, .46, s * .3, .64, -.02, .05); box('trim', .42, .64, .13, s * .3, .95, -.3, .055, -.2); box('trim', .24, .17, .09, s * .3, 1.34, -.4, .035, -.12); box('red', .05, .5, .02, s * .3 + .1, .98, -.225, .005, -.2); box('red', .05, .5, .02, s * .3 - .1, .98, -.225, .005, -.2);
-    lamp(s * .3, .87, 1.7, .1);
-    box('tail', .09, .05, .02, s * .32, .92, -1.79, .008); box('amber', .05, .05, .02, s * .32, .84, -1.79, .008); box('revl', .05, .03, .02, s * .32, .78, -1.79, .006); add('red', new THREE.TorusGeometry(.04, .013, 8, 18), s * .16, .7, 1.88, 0, PI / 2);
-    T([[s * .3, .8, 1.8], [s * .3, .96, 1.78], [s * .22, 1.0, 1.77], [0, 1.0, 1.77]], .02);
-  });
-  for (const [z, y, x] of [[1.82, .73, .3], [.82, 1.05, .44], [.2, 1.63, .48], [-.42, 1.69, .42], [-.42, 1.0, .6], [-1.1, 1.02, .4], [-1.76, .95, .34], [-1.76, .7, .34], [.6, .5, .5], [-.5, .5, .56], [-1.1, .56, .34]]) T([[-x, y, z], [x, y, z]], .023);
-  box('steel', .98, .015, 1.5, 0, .485, .12, .004); box('steel', .62, .015, .8, 0, .56, 1.35, .004, .28); box('steel', .6, .015, .7, 0, .56, -1.35, .004);
-  box('cab', .86, .17, .12, 0, 1.0, .68, .03); box('cab', .34, .11, .09, -.3, 1.09, .62, .03); box('dash', .06, .22, .06, .02, .66, .3, .012, -.2); add('red', new THREE.SphereGeometry(.03, 12, 10), .02, .78, .27);
-  // flat engine, gearbox, cooling and pipes out in the open
-  box('steel', .34, .3, .42, 0, .74, -1.26, .04); both(s => { box('dash', .24, .17, .34, s * .27, .73, -1.24, .03); for (let i = 0; i < 6; i++) box('steel', .25, .19, .012, s * .27, .73, -1.38 + i * .055, .003); tube('chrome', [[s * .36, .66, -1.3], [s * .34, .58, -1.5], [s * .16, .6, -1.66], [-.18, .66, -1.72]], .024, 30, .3); }); cyl('steel', .16, .16, .09, 0, .82, -1.52, PI / 2, 0, 0, 28); cyl('black', .1, .1, .12, 0, .98, -1.24); cyl('chrome', .06, .06, .02, 0, 1.05, -1.24); cyl('chrome', .06, .06, .46, -.2, .72, -1.7, PI / 2, 0, 0, 20); box('black', .5, .34, .06, 0, 1.24, -.72, .015, .35); box('steel', .2, .2, .3, 0, .62, 1.3, .03); cyl('steel', .05, .05, .3, 0, .69, 1.86, 0, 0, PI / 2); box('red', .06, .07, .04, .1, .67, 1.93, .01);
-  make.skin = c => { if (c.skin === 'bare') return; const side = new THREE.Shape([[.78, .55], [.8, 1.0], [.1, .96], [-.4, .94], [-.44, .54]].map(p => new THREE.Vector2(...p))); both(s => plate('paint', side, .02, s * .585)); box('paint', .66, .02, .95, 0, 1.0, 1.3, .01, .27); box('paint', .6, .02, .5, 0, .97, 1.36, .01, .24);
-    if (c.skin === 'full') { box('paint', .94, .025, .68, 0, 1.71, -.12, .012); both(s => { const q = new THREE.Shape([[-.5, .62], [-.5, 1.0], [-1.1, 1.04], [-1.7, .95], [-1.7, .7], [-1.1, .6]].map(p => new THREE.Vector2(...p))); plate('paint', q, .02, s * .43); box('paint', .26, .02, .62, s * .8, 1.1, 1.42, .01); box('paint', .28, .02, .74, s * .8, 1.12, -1.32, .01); tube('steel', [[s * .4, .96, 1.42], [s * .7, 1.09, 1.42]], .014, 4); tube('steel', [[s * .38, 1.0, -1.32], [s * .7, 1.11, -1.32]], .014, 4); }); box('paint', .7, .02, .72, 0, 1.12, -1.36, .01, -.1); } };
-  make.snorkel = c => { if (c.snorkel !== 'up') return; tube('black', [[.1, .98, -1.2], [.3, 1.2, -1.15], [.34, 1.5, -.85], [.36, 1.78, -.52]], .04, 40, .4); box('black', .1, .13, .11, .36, 1.84, -.5, .03); };
-  make.front = c => { if (c.bars === 'none') return; box('black', .62, .06, .06, 0, 1.13, 1.0, .012); for (let i = -4; i < 5; i++) box('bar', .055, .04, .02, i * .064, 1.13, 1.034, .006); if (c.bars === 'both') { box('black', .86, .065, .065, 0, 1.75, .2, .014); for (let i = -6; i < 7; i++) box('bar', .055, .044, .02, i * .064, 1.75, .236, .006); } };
-  make.cargo = c => { if (c.cargo === 'spare') { both(s => tube('steel', [[s * .3, 1.02, -1.6], [s * .3, 1.24, -1.5], [s * .3, 1.36, -1.0]], .016, 12)); box('red', .13, .3, .24, .44, 1.2, -.85, .03); cyl('canvas', .08, .08, .5, -.32, 1.2, -.84, 0, 0, PI / 2); }
-    else if (c.cargo === 'wing') { box('paint', 1.36, .03, .36, 0, 1.6, -1.8, .012, -.16); both(s => { box('black', .02, .24, .42, s * .69, 1.6, -1.8, .008); tube('steel', [[s * .32, .96, -1.74], [s * .32, 1.58, -1.8]], .016, 4); tube('steel', [[s * .36, 1.22, -1.2], [s * .32, 1.55, -1.76]], .013, 4); }); } };
-  make.flag = c => { if (c.flag !== 'whip') return; tube('black', [[.42, .95, -1.7], [.43, 2.2, -1.75], [.43, 3.1, -1.9]], .008, 20); box('red', .01, .2, .36, .43, 2.95, -2.05, .004); };
-}
 
-export function haulerBody({ lampRect, box, cyl, tube, both, plate, hole, add, make, PI, veh }) {
+export function haulerBody(kit) {
+  const { lampRect, box, cyl, tube, both, plate, hole, add, make, PI, veh } = kit;
   const A = veh.axles, vec = l => new THREE.Shape(l.map(p => new THREE.Vector2(...p)));
   // frame, tanks and driveline
   both(s => { box('steel', .1, .28, 8.3, s * .42, 1.12, -.1, .015); cyl('steel', .3, .3, 1.15, s * .92, 1.0, 0, PI / 2, 0, 0, 32); for (const z of [-.36, .36]) cyl('chrome', .306, .306, .05, s * .92, 1.0, z, PI / 2, 0, 0, 32); box('black', .16, .1, 1.2, s * .7, 1.2, 0, .02); });
@@ -55,13 +31,13 @@ export function haulerBody({ lampRect, box, cyl, tube, both, plate, hole, add, m
   both(s => { plate('paint', side, .06, s * 1.18); for (const w of [w1, w2]) { const g = new THREE.ShapeGeometry(new THREE.Shape(hole(...w).getPoints(6))); g.rotateY(-PI / 2); add('glass', g, s * 1.18); const f = new THREE.Shape(hole(w[0] + .04, w[1] + .04, w[2] - .04, w[3] - .04, w[4] - .04, w[5] + .04).getPoints(6)); f.holes.push(hole(...w)); plate('black', f, .03, s * 1.21, 0); }
     box('black', .014, 1.5, .014, s * 1.216, 2.1, 2.88, .004); box('chrome', .04, .04, .2, s * 1.235, 1.86, 3.02, .014); for (const y of [1.05, 1.32]) box('steel', .12, .05, .42, s * 1.2, y - .2, 3.92 + (y > 1.2 ? 0 : .02), .01); tube('chrome', [[s * 1.26, 1.5, 4.12], [s * 1.26, 2.5, 4.02]], .016, 8);
     const fl = new THREE.Shape(); fl.absarc(A[0], .62, R + .07, .3, PI - .3, false); fl.absarc(A[0], .62, R, PI - .3, .3, true); plate('black', fl, .24, s * 1.24, .01); });
-  box('paint', 2.4, .98, .07, 0, 1.46, 4.24, .03, -.07); box('paint', 2.42, .1, 2.12, 0, 3.02, 3.05, .04); box('paint', 2.4, 1.98, .06, 0, 2.0, 2.04, .02); box('black', 1.5, .5, .04, 0, 2.45, 2.0, .04); box('black', 2.3, .06, 2.1, 0, 1.3, 3.1, .01);
+  box('paint', 2.4, .98, .07, 0, 1.46, 4.24, .03, -.07); box('paint', 2.42, .1, 2.12, 0, 3.02, 3.05, .04); box('paint', 2.4, 1.98, .06, 0, 2.0, 2.04, .02); box('black', 1.5, .5, .04, 0, 2.45, 2.0, .04); box('carpet', 2.3, .06, 2.1, 0, 1.3, 3.1, .01);
   { const a = Math.atan2(.21, 1.05), f = vec([[-1.2, 0], [1.2, 0], [1.2, 1.08], [-1.2, 1.08]]), h = [[-1.08, -1.08, -.03, -.03], [.03, .03, 1.08, 1.08]]; h.forEach(q => f.holes.push(hole(...q, .08, .98, .06))); add('paint', new THREE.ExtrudeGeometry(f, { depth: .05, bevelEnabled: false }), 0, 1.94, 4.245, -a); h.forEach(q => { add('glass', new THREE.ShapeGeometry(new THREE.Shape(hole(...q, .08, .98, .06).getPoints(6))), 0, 1.94, 4.275, -a); const r = new THREE.Shape(hole(q[0] - .03, q[1] - .03, q[2] + .03, q[3] + .03, .05, 1.01, .08).getPoints(6)); r.holes.push(hole(...q, .08, .98, .06)); add('black', new THREE.ExtrudeGeometry(r, { depth: .02, bevelEnabled: false }), 0, 1.94, 4.292, -a); }); both(s => box('black', .7, .018, .02, s * .5, 2.06, 4.31, .005, -a, 0, s * .12)); }
-  box('dash', 1.7, .42, .04, 0, 1.5, 4.275, .02); for (let i = 0; i < 6; i++) box('black', 1.66, .03, .05, 0, 1.33 + i * .068, 4.295, .01); both(s => box('black', .04, .4, .05, s * .3, 1.5, 4.3, .01));
+  kit.stdGrille = () => { box('dash', 1.7, .42, .04, 0, 1.5, 4.275, .02); for (let i = 0; i < 6; i++) box('black', 1.66, .03, .05, 0, 1.33 + i * .068, 4.295, .01); both(s => box('black', .04, .4, .05, s * .3, 1.5, 4.3, .01)); };
   // bumper with lamps and winch
   make.bumper = () => { box('steel', 2.5, .36, .34, 0, 1.08, 4.28, .05); box('steel', 1.9, .16, .3, 0, .84, 4.2, .04, .3); both(s => { const x = s * .95; lampRect(x, 1.12, 4.46, .34, .17); box('amber', .06, .16, .03, s * 1.2, 1.12, 4.45, .01); add('red', new THREE.TorusGeometry(.07, .022, 10, 22), s * .5, .92, 4.5, 0, PI / 2); }); cyl('chrome', .07, .07, .44, 0, 1.06, 4.46, 0, 0, PI / 2); for (let i = -8; i < 9; i++) add('steel', new THREE.TorusGeometry(.073, .01, 6, 16), i * .025, 1.06, 4.46, 0, PI / 2); };
   // interior
-  box('cab', 2.2, .4, .34, 0, 2.1, 3.96, .08); box('cab', .4, .14, .1, -.6, 2.43, 3.44, .03); box('cab', .5, .3, .5, -.6, 2.25, 3.66, .05); box('cab', .7, .5, 1.2, 0, 1.6, 3.0, .06); both(s => { box('trim', .56, .16, .56, s * .6, 1.99, 2.76, .06); box('cab', .46, .55, .46, s * .6, 1.62, 2.72, .05); box('trim', .54, .74, .15, s * .6, 2.34, 2.42, .06, -.12); box('trim', .3, .18, .1, s * .6, 2.78, 2.36, .04); box('cab', .03, .6, 2, s * 1.13, 1.66, 3.05, .01); });
+  box('cab', 2.2, .4, .34, 0, 2.1, 3.96, .08); box('cab', .4, .14, .1, -.6, 2.43, 3.44, .03); box('cab', .5, .3, .5, -.6, 2.25, 3.66, .05); box('cab', .7, .5, 1.2, 0, 1.6, 3.0, .06); both(s => { seat(kit, s * .6, 1.99, 2.76, .56, [.35, -.34, .74], .12); box('cab', .46, .55, .46, s * .6, 1.62, 2.72, .05); box('cab', .03, .6, 2, s * 1.13, 1.66, 3.05, .01); });
   // mudguards behind the cab, spare frame, deck
   for (const z of A.slice(1)) both(s => { const f = new THREE.Shape(), o = R + .02; f.absarc(z, .7, o + .03, .15, PI - .15, false); f.absarc(z, .7, o, PI - .15, .15, true); plate('black', f, .5, s * 1.05, .006); }); both(s => box('steel', .08, 1.5, .08, s * .5, 1.9, 1.55, .015)); box('steel', 1.08, .08, .08, 0, 2.62, 1.55, .015); box('steel', .5, .5, .06, 0, 2.02, 1.5, .02);
   box('steel', 2.44, .09, 5.2, 0, 1.6, -1.76, .015); for (let i = 0; i < 9; i++) box('steel', 2.3, .1, .08, 0, 1.52, .66 - i * .6, .01); box('wood', 2.34, .03, 5.1, 0, 1.655, -1.76, .005); both(s => { box('black', .05, .1, 5.2, s * 1.23, 1.6, -1.76, .015); for (let i = 0; i < 5; i++) box('amber', .02, .04, .1, s * 1.262, 1.6, .4 - i * 1.05, .006); });

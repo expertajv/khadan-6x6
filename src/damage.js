@@ -5,7 +5,7 @@ import { VEHICLES } from './vehicles.js';
 
 export const LEVELS = ['Full', 'Looks only', 'Off'];
 // where the engine bay is (+1 front, -1 rear) and where steam comes out
-const BAY = { six: [1, 0, 1.52, 2.1], wagon: [1, 0, 1.52, 2.1], buggy: [-1, 0, 1.05, -1.3], hauler: [1, 0, 1.75, 4.3], trail: [1, 0, 1.3, 1.7], trophy: [1, 0, 1.45, 2.1], monster: [1, 0, 2.2, 2.2] };
+const BAY = { six: [1, 0, 1.52, 2.1], wagon: [1, 0, 1.52, 2.1], hauler: [1, 0, 1.75, 4.3], monster: [1, 0, 2.2, 2.2] };
 // slot: [name, strength, how much it hangs before falling]
 const PARTS = { front: ['Front bumper', 1.15], bumper: ['Front bumper', 1.5], hood: ['Bonnet', 1.25], mirL: ['Left mirror', .22], mirR: ['Right mirror', .22], snorkel: ['Snorkel', .6], roof: ['Roof rack', .9], stepL: ['Left side step', .55], stepR: ['Right side step', .55], flareL: ['Left wheel arches', .7], flareR: ['Right wheel arches', .7], exhaust: ['Exhaust', .8], flag: ['Flag', .35], gate: ['Tailgate', 1.1], skin: ['Body panels', 1.1], cargo: ['Rear wing', .8] };
 
