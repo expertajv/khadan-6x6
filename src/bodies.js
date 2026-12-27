@@ -1,5 +1,6 @@
 // Bodies for the buggy and the hauler, and the back half of the wagon. Same helpers and materials as truckmodel.js.
 import * as THREE from 'three';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export function wagonRear({ box, cyl, tube, both, plate, hole, add, make, PI }) {
   box('black', 1.62, .04, 1.1, 0, 1.0, -1.46, .01); both(s => box('paint', .03, .4, 1.1, s * .8, 1.2, -1.46, .01)); box('paint', 1.7, .52, .05, 0, 1.14, -2.03, .02);
@@ -14,7 +15,7 @@ export function wagonRear({ box, cyl, tube, both, plate, hole, add, make, PI }) 
   };
 }
 
-export function buggyBody({ box, cyl, tube, both, plate, add, make, PI, V }) {
+export function buggyBody({ lamp, box, cyl, tube, both, plate, add, make, PI, V }) {
   // main tubes: floor, sills, hoops, nose and engine bay
   const T = (p, r = .025, t = .16, m = 'paint') => tube(m, p, r, 44, t);
   both(s => {
@@ -23,7 +24,7 @@ export function buggyBody({ box, cyl, tube, both, plate, add, make, PI, V }) {
     T([[s * .44, 1.05, .82], [s * .5, 1.5, .42], [s * .48, 1.64, .18], [s * .46, 1.68, -.4], [s * .4, 1.3, -1.1], [s * .34, .95, -1.76]], .023);
     T([[s * .56, .5, -.42], [s * .6, 1.0, -.42], [s * .5, 1.55, -.42], [s * .42, 1.69, -.42]], .032); T([[s * .5, .5, .6], [s * .44, 1.05, .82]], .022); T([[s * .57, .52, .45], [s * .6, 1.0, -.38]], .02); T([[s * .34, .7, -1.76], [s * .34, .96, -1.76]], .022); T([[s * .46, 1.66, -.4], [-s * .5, 1.02, -.44]], .02);
     box('trim', .42, .12, .46, s * .3, .64, -.02, .05); box('trim', .42, .64, .13, s * .3, .95, -.3, .055, -.2); box('trim', .24, .17, .09, s * .3, 1.34, -.4, .035, -.12); box('red', .05, .5, .02, s * .3 + .1, .98, -.225, .005, -.2); box('red', .05, .5, .02, s * .3 - .1, .98, -.225, .005, -.2);
-    add('black', new THREE.TorusGeometry(.1, .018, 10, 32), s * .3, .87, 1.72); cyl('chrome', .1, .07, .07, s * .3, .87, 1.68, PI / 2, 0, 0, 28); cyl('head', .06, .06, .02, s * .3, .87, 1.715, PI / 2); { const g = new THREE.SphereGeometry(.1, 24, 10, 0, PI * 2, 0, 1); g.scale(1, .32, 1); add('lens', g, s * .3, .87, 1.7, PI / 2); }
+    lamp(s * .3, .87, 1.7, .1);
     box('tail', .09, .05, .02, s * .32, .92, -1.79, .008); box('amber', .05, .05, .02, s * .32, .84, -1.79, .008); box('revl', .05, .03, .02, s * .32, .78, -1.79, .006); add('red', new THREE.TorusGeometry(.04, .013, 8, 18), s * .16, .7, 1.88, 0, PI / 2);
     T([[s * .3, .8, 1.8], [s * .3, .96, 1.78], [s * .22, 1.0, 1.77], [0, 1.0, 1.77]], .02);
   });
@@ -41,7 +42,7 @@ export function buggyBody({ box, cyl, tube, both, plate, add, make, PI, V }) {
   make.flag = c => { if (c.flag !== 'whip') return; tube('black', [[.42, .95, -1.7], [.43, 2.2, -1.75], [.43, 3.1, -1.9]], .008, 20); box('red', .01, .2, .36, .43, 2.95, -2.05, .004); };
 }
 
-export function haulerBody({ box, cyl, tube, both, plate, hole, add, make, PI, veh }) {
+export function haulerBody({ lampRect, box, cyl, tube, both, plate, hole, add, make, PI, veh }) {
   const A = veh.axles, vec = l => new THREE.Shape(l.map(p => new THREE.Vector2(...p)));
   // frame, tanks and driveline
   both(s => { box('steel', .1, .28, 8.3, s * .42, 1.12, -.1, .015); cyl('steel', .3, .3, 1.15, s * .92, 1.0, 0, PI / 2, 0, 0, 32); for (const z of [-.36, .36]) cyl('chrome', .306, .306, .05, s * .92, 1.0, z, PI / 2, 0, 0, 32); box('black', .16, .1, 1.2, s * .7, 1.2, 0, .02); });
@@ -58,7 +59,7 @@ export function haulerBody({ box, cyl, tube, both, plate, hole, add, make, PI, v
   { const a = Math.atan2(.21, 1.05), f = vec([[-1.2, 0], [1.2, 0], [1.2, 1.08], [-1.2, 1.08]]), h = [[-1.08, -1.08, -.03, -.03], [.03, .03, 1.08, 1.08]]; h.forEach(q => f.holes.push(hole(...q, .08, .98, .06))); add('paint', new THREE.ExtrudeGeometry(f, { depth: .05, bevelEnabled: false }), 0, 1.94, 4.245, -a); h.forEach(q => { add('glass', new THREE.ShapeGeometry(new THREE.Shape(hole(...q, .08, .98, .06).getPoints(6))), 0, 1.94, 4.275, -a); const r = new THREE.Shape(hole(q[0] - .03, q[1] - .03, q[2] + .03, q[3] + .03, .05, 1.01, .08).getPoints(6)); r.holes.push(hole(...q, .08, .98, .06)); add('black', new THREE.ExtrudeGeometry(r, { depth: .02, bevelEnabled: false }), 0, 1.94, 4.292, -a); }); both(s => box('black', .7, .018, .02, s * .5, 2.06, 4.31, .005, -a, 0, s * .12)); }
   box('dash', 1.7, .42, .04, 0, 1.5, 4.275, .02); for (let i = 0; i < 6; i++) box('black', 1.66, .03, .05, 0, 1.33 + i * .068, 4.295, .01); both(s => box('black', .04, .4, .05, s * .3, 1.5, 4.3, .01));
   // bumper with lamps and winch
-  make.bumper = () => { box('steel', 2.5, .36, .34, 0, 1.08, 4.28, .05); box('steel', 1.9, .16, .3, 0, .84, 4.2, .04, .3); both(s => { const x = s * .95; box('black', .4, .24, .04, x, 1.12, 4.45, .03); cyl('chrome', .085, .07, .04, x + s * .07, 1.12, 4.47, PI / 2, 0, 0, 24); cyl('head', .075, .075, .02, x + s * .07, 1.12, 4.487, PI / 2, 0, 0, 24); cyl('head', .055, .055, .02, x - s * .1, 1.12, 4.482, PI / 2, 0, 0, 20); box('amber', .06, .16, .03, s * 1.2, 1.12, 4.45, .01); add('red', new THREE.TorusGeometry(.07, .022, 10, 22), s * .5, .92, 4.5, 0, PI / 2); }); cyl('chrome', .07, .07, .44, 0, 1.06, 4.46, 0, 0, PI / 2); for (let i = -8; i < 9; i++) add('steel', new THREE.TorusGeometry(.073, .01, 6, 16), i * .025, 1.06, 4.46, 0, PI / 2); };
+  make.bumper = () => { box('steel', 2.5, .36, .34, 0, 1.08, 4.28, .05); box('steel', 1.9, .16, .3, 0, .84, 4.2, .04, .3); both(s => { const x = s * .95; lampRect(x, 1.12, 4.46, .34, .17); box('amber', .06, .16, .03, s * 1.2, 1.12, 4.45, .01); add('red', new THREE.TorusGeometry(.07, .022, 10, 22), s * .5, .92, 4.5, 0, PI / 2); }); cyl('chrome', .07, .07, .44, 0, 1.06, 4.46, 0, 0, PI / 2); for (let i = -8; i < 9; i++) add('steel', new THREE.TorusGeometry(.073, .01, 6, 16), i * .025, 1.06, 4.46, 0, PI / 2); };
   // interior
   box('cab', 2.2, .4, .34, 0, 2.1, 3.96, .08); box('cab', .4, .14, .1, -.6, 2.43, 3.44, .03); box('cab', .5, .3, .5, -.6, 2.25, 3.66, .05); box('cab', .7, .5, 1.2, 0, 1.6, 3.0, .06); both(s => { box('trim', .56, .16, .56, s * .6, 1.99, 2.76, .06); box('cab', .46, .55, .46, s * .6, 1.62, 2.72, .05); box('trim', .54, .74, .15, s * .6, 2.34, 2.42, .06, -.12); box('trim', .3, .18, .1, s * .6, 2.78, 2.36, .04); box('cab', .03, .6, 2, s * 1.13, 1.66, 3.05, .01); });
   // mudguards behind the cab, spare frame, deck
@@ -72,8 +73,8 @@ export function haulerBody({ box, cyl, tube, both, plate, hole, add, make, PI, v
   make.cargo = c => { const z0 = -1.76;
     if (c.cargo === 'flat') { both(s => { for (let i = 0; i < 6; i++) box('steel', .05, .5, .07, s * 1.2, 1.88, .7 - i * .98, .01); }); box('steel', 2.4, .9, .07, 0, 2.1, .82, .015); for (let i = 0; i < 3; i++) box('canvas', .8, .3, .7, -.5 + i * .5, 1.83, -.1 - i * .15, .08); return; }
     if (c.cargo === 'canopy') { both(s => { for (let i = 0; i < 4; i++) box('paint', .05, .54, 1.24, s * 1.19, 1.95, .18 - i * 1.29, .015); }); box('paint', 2.4, .54, .05, 0, 1.95, -4.33, .015); box('paint', 2.4, .54, .05, 0, 1.95, .82, .015);
-      const h = new THREE.Shape(); h.moveTo(-1.2, 0); h.lineTo(-1.2, .78); h.quadraticCurveTo(-1.18, 1.1, -.8, 1.16); h.lineTo(.8, 1.16); h.quadraticCurveTo(1.18, 1.1, 1.2, .78); h.lineTo(1.2, 0); h.closePath(); add('canvas', new THREE.ExtrudeGeometry(h, { depth: 5.16, bevelEnabled: false, curveSegments: 10 }), 0, 2.2, -4.34);
-      for (let i = 0; i < 6; i++) { const r = new THREE.Shape(); r.moveTo(-1.225, 0); r.lineTo(-1.225, .78); r.quadraticCurveTo(-1.2, 1.13, -.8, 1.19); r.lineTo(.8, 1.19); r.quadraticCurveTo(1.2, 1.13, 1.225, .78); r.lineTo(1.225, 0); r.closePath(); add('canvas', new THREE.ExtrudeGeometry(r, { depth: .07, bevelEnabled: false, curveSegments: 10 }), 0, 2.2, .72 - i * 1.0); } return; }
+      const h = new THREE.Shape(); h.moveTo(-1.2, 0); h.lineTo(-1.2, .78); h.quadraticCurveTo(-1.18, 1.1, -.8, 1.16); h.lineTo(.8, 1.16); h.quadraticCurveTo(1.18, 1.1, 1.2, .78); h.lineTo(1.2, 0); h.closePath(); add('canvas', toCreasedNormals(new THREE.ExtrudeGeometry(h, { depth: 5.16, bevelEnabled: false, curveSegments: 10 }), .5), 0, 2.2, -4.34);
+      for (let i = 0; i < 6; i++) { const r = new THREE.Shape(); r.moveTo(-1.225, 0); r.lineTo(-1.225, .78); r.quadraticCurveTo(-1.2, 1.13, -.8, 1.19); r.lineTo(.8, 1.19); r.quadraticCurveTo(1.2, 1.13, 1.225, .78); r.lineTo(1.225, 0); r.closePath(); add('canvas', toCreasedNormals(new THREE.ExtrudeGeometry(r, { depth: .07, bevelEnabled: false, curveSegments: 10 }), .5), 0, 2.2, .72 - i * 1.0); } return; }
     if (c.cargo === 'box') { box('red', 2.4, 1.72, 5.0, 0, 2.55, z0, .02); both(s => { for (let i = 0; i < 20; i++) box('red', .05, 1.56, .12, s * 1.205, 2.55, .6 - i * .248, .012); for (const z of [.74, -4.26]) box('steel', .12, 1.8, .12, s * 1.17, 2.55, z, .015); }); for (const y of [1.72, 3.4]) both(s => box('steel', .08, .1, 5.05, s * 1.2, y, z0, .012)); both(s => { box('steel', .03, 1.6, .03, s * .22, 2.55, -4.3, .008); box('steel', .03, 1.6, .03, s * .75, 2.55, -4.3, .008); }); return; }
     if (c.cargo === 'fuel') { const g = new THREE.CylinderGeometry(.62, .62, 4.7, 48); g.scale(1.75, 1, .92); add('white', g, 0, 2.24, z0, PI / 2); for (const s of [1, -1]) { const e = new THREE.SphereGeometry(.62, 40, 12, 0, PI * 2, 0, PI / 2); e.scale(1.75, .32, .92); add('white', e, 0, 2.24, z0 + s * 2.35, s * PI / 2); } for (let i = 0; i < 5; i++) { const t = new THREE.TorusGeometry(.62, .02, 8, 60); t.scale(1.76, .93, 1.6); add('steel', t, 0, 2.24, .3 - i * 1.03); } both(s => { box('steel', .1, .4, 4.4, s * .7, 1.8, z0, .02); box('red', .02, .16, 3.2, s * 1.085, 2.24, z0, .006); }); for (const z of [-.6, -2.9]) cyl('steel', .24, .24, .14, 0, 2.84, z, 0, 0, 0, 28); box('steel', .5, .03, 4.2, 0, 2.83, z0, .006); return; }
     both(s => { for (const z of [.5, -1.2, -2.5, -4.0]) box('steel', .09, 1.35, .12, s * 1.16, 2.3, z, .015); }); box('steel', 2.4, 1.3, .08, 0, 2.3, .82, .015); let k = 7; const rnd = () => (k = (k * 16807) % 2147483647) / 2147483647; const row = [4, 5, 4, 3]; let y = 1.92; row.forEach((n, j) => { for (let i = 0; i < n; i++) { const r = .2 + rnd() * .045, x = (i - (n - 1) / 2) * .485, l = 4.7 + rnd() * .5; if (n === 5 && Math.abs(x) > .9) continue; cyl('wood', r, r * 1.06, l, x, y, z0 - .15 + (rnd() - .5) * .3, PI / 2, 0, 0, 16); cyl('cut', r * .9, r * .9, l + .02, x, y, z0 - .15, PI / 2, 0, 0, 16); } y += .4; }); for (const z of [-.4, -3.1]) tube('steel', [[-1.12, 1.7, z], [-1.05, 2.7, z], [-.7, 3.34, z], [.7, 3.34, z], [1.05, 2.7, z], [1.12, 1.7, z]], .018, 50, .3);

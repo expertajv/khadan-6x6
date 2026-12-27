@@ -64,12 +64,12 @@ function openGarage() {
   shop ||= workshop(renderer); S.state = 'garage'; wreck.repair(); for (const id of ['start', 'menu', 'hud']) $(id).hidden = true; $('garage').hidden = false; shop.add(model.root); rpass.scene = shop; U.uIn.value = 1; G.fog = U.uFogD.value; U.uFogD.value = 0; final.uniforms.uExp.value = .95; fx.clear(); DIRT.uWet.value = 0; model.fit(S.build); G.q = truck.rest(); G.v = 0; drag.yaw = drag.pitch = 0; drag.zoom = 1; sound.start(); sound.set(false);
   garage ||= garageUI($('garage'), store, { change(b) { applyBuild(b); }, vehicle: vehicleBuild, view(t) { G.view = VIEWS[t]; drag.yaw = drag.pitch = 0; drag.zoom = 1; }, sound() { }, exit: closeGarage, paid() { sound.tone(660, .15, .12); setTimeout(() => sound.tone(880, .25, .12), 110); }, shop: () => S.mode === 'career' ? career : null }); garage.open(S.build, S.mode === 'career' ? 'Done' : G.back.from === 'start' ? 'Drive it' : 'Back to the trail'); size();
 }
-function closeGarage() {
+function closeGarage() { holdShaders();
   composer.noGlow = false;
   scene.add(model.root); rpass.scene = scene; U.uIn.value = 0; U.uFogD.value = G.fog; final.uniforms.uExp.value = world.exposure; $('garage').hidden = true; cam.clearViewOffset(); const b = G.back; truck.place(b.x, b.z, b.yaw); drag.yaw = drag.pitch = 0; drag.zoom = 1; camYaw = b.yaw; lookY = 0; camPos.set(b.x - Math.sin(b.yaw) * 9, truck.p[1] + 3, b.z - Math.cos(b.yaw) * 9);
   S.state = 'start'; if (S.mode === 'career') { size(); return openBoard(); } if (b.from === 'start') $('start').hidden = false; S.begin(); size();
 }
-function garageFrame(dt) {
+function garageFrame(dt) { holdShaders();
   composer.noGlow = true; const tgt = truck.rest(); G.v += ((tgt - G.q) * 60 - G.v * 9) * dt; G.q += G.v * dt; truck.pose(G.q, .38); model.sync(truck); model.driver.far(false); model.driver.update(dt, truck, false); model.lights(0, false, false); if (G.view.fov) { // the camera sits inside, measured from the driver's eyes
     const v = G.view, tall = cam.aspect < 1, e = model.driver.eye(eye), b = v.to, y = drag.yaw, q = v.at.map((n, i) => n - b[i]), D = Math.hypot(q[0], q[2]) * clamp(drag.zoom, .6, 1.25), a = Math.atan2(q[0], q[2]) + clamp(y, -1.1, 1.1); look.set(e.x + b[0], e.y + b[1], e.z + b[2]); cam.position.set(look.x + Math.sin(a) * D, look.y + q[1] + clamp(drag.pitch, -.3, .5) * .5, look.z + Math.cos(a) * D); model.body.updateWorldMatrix(true, false); cam.position.applyMatrix4(model.body.matrixWorld); look.applyMatrix4(model.body.matrixWorld); cam.up.set(0, 1, 0); cam.lookAt(look); cam.fov = tall ? v.fov * 1.15 : v.fov; cam.near = .03; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); model.mats.glass.visible = false; model.screen(dt, truck, .1); renderer.info.reset(); composer.render(); model.mats.glass.visible = true; return; }
   const vc = truck.veh.cam ** .9, v = G.view, k = 1 - Math.exp(-dt * 4.5), tall = cam.aspect < 1; G.yaw += (v[0] - G.yaw) * k; G.el += (v[1] - G.el) * k; G.d += (v[2] - G.d) * k; G.y += (v[3] - G.y) * k; G.z += ((v[4] || 0) - G.z) * k;
@@ -238,9 +238,11 @@ function markers() { // flags at each checkpoint
   const post = new THREE.CylinderGeometry(.035, .04, 2.4, 8).translate(0, 1.2, 0), flag = new THREE.PlaneGeometry(.7, .42, 8, 1).translate(.38, 2.12, 0), n = T.CHECKPOINTS.length * 2, a = new THREE.InstancedMesh(post, patch(new THREE.MeshStandardMaterial({ color: 0xded7c6, roughness: .6 }), { key: 'std' }), n), b = new THREE.InstancedMesh(flag, patch(new THREE.MeshStandardMaterial({ color: 0xc8321a, roughness: .8, side: THREE.DoubleSide }), { key: 'flag', vBegin: 'transformed.z+=sin(uTime*6.+position.x*8.+instanceMatrix[3].x)*.07*position.x;' }), n), m = new THREE.Matrix4(); let i = 0;
   for (const c of T.CHECKPOINTS) { const p = T.trailAt(c.s); for (const s of [-1, 1]) { const x = p.x - p.tz * 4.1 * s, z = p.z + p.tx * 4.1 * s; m.makeRotationY(1.1).setPosition(x, sample(P, x, z) - .15, z); a.setMatrixAt(i, m); b.setMatrixAt(i++, m); } } for (const o of [a, b]) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; scene.add(o); } flags = [a, b];
 }
+// a shader is thrown away with the last vehicle that used it, then rebuilt when leaving the garage: hold on to every one instead
+let held = 0; const holdShaders = () => { const l = renderer.info.programs; if (l.length !== held) { for (const q of l) if (!q.held) { q.held = true; q.usedTimes++; } held = l.length; } };
 // draw everything once behind the loading screen, so nothing has to be prepared in the middle of a drive
 function warm() {
-  const was = []; model.driver.update(.016, truck, false); scene.traverse(o => { if (o.isLight) return; was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; }); composer.render(); renderer.getContext().finish(); for (const [o, v, f] of was) { o.visible = v; o.frustumCulled = f; }
+  const was = []; model.driver.update(.016, truck, false); scene.traverse(o => { if (o.isLight) return; was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; }); composer.render(); renderer.getContext().finish(); holdShaders(); for (const [o, v, f] of was) { o.visible = v; o.frustumCulled = f; }
   hud(); $('hud').classList.remove('cab');
 }
 async function boot(saved) {
