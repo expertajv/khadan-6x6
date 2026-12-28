@@ -420,7 +420,7 @@ MAPS.fire = { name: 'Fire Mountain', hard: true, note: '2.2 km up a live volcano
     addLogs([[0, .28, .1], [7, .36, -.18], [15, .42, .2]]);
     plant(r, (x, z, h, c) => (.12 + .4 * c) * ss(205, 236, Math.hypot(x - FC[0], z - FC[1])) * (hot(x, z) || lakeE(x, z) < 6 ? 0 : 1)); for (const t of trees) t.s *= .72;
   } };
-export const FINDS_TOTAL = 51; // on all maps together
+export const FINDS_TOTAL = 71; // on all maps together
 // the swell: every fourth wave or so is a big one. The level is moved by the truck's own clock, so tests feel the same sea.
 let surge = 0; export function tide(t) { const a = t * .72, big = .62 + .38 * Math.sin(t * .19 + 1), k = cur.swell * big; WATER = cur.level + k * (.4 * Math.sin(a) + .1 * Math.sin(a * 2.7 + 1)); surge = k * 1.9 * Math.cos(a); }
 let xD = null, xY = null; // distance to the nearest side track and its height, only while a map is being made
@@ -439,7 +439,7 @@ let tD = new Float32Array(N * N).fill(999), tS = new Float32Array(N * N);
 const chan = new MessageChannel(), q = []; chan.port1.onmessage = () => q.shift()?.();
 export const breathe = () => new Promise(r => { q.push(r); chan.port2.postMessage(0); });
 
-Object.assign(MAPS, wild({ noise, fbm, clamp, lerp, ss, rng, trail, spurs, soften, nearestS, trailAt, along: (...a) => along(...a), meet, pull, slopeAt: (...a) => slopeAt(...a), sample, rockAdder: r => rockAdder(r), plant, posts, arches, falls, rocks, trees, H, bio, bio2, light, tD, tS, id: (...a) => id(...a), B, HALF,
+Object.assign(MAPS, wild({ noise, fbm, clamp, lerp, ss, rng, trail, spurs, soften, nearestS, trailAt, along: (...a) => along(...a), meet, pull, slopeAt: (...a) => slopeAt(...a), sample, rockAdder: r => rockAdder(r), plant, posts, arches, falls, rocks, trees, H, P, rockMask, N, CELL, bio, bio2, light, tD, tS, id: (...a) => id(...a), B, HALF,
   S: () => S, len: () => TRAIL_LEN, level: () => WATER, surge: () => surge, side: g => xD ? xD[g] : 999, flat() { pullG = null; } }));
 
 function valleyCell(x, z, sd, d, s, ty) {

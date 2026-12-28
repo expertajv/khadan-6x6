@@ -1,6 +1,6 @@
 // The three extreme trails: Northern Lights, Cloud Pillars and Cape Storm.
 // terrain.js hands over its tools (K); each map is a landscape, a road with planned heights, and a list of road sections.
-import { moreMaps } from './lands2.js';
+import { moreMaps } from './lands2.js'; import { ladakhMaps } from './ladakh.js';
 export function wild(K) {
   const { noise, fbm, clamp, lerp, ss, rng, trail, spurs, soften, nearestS, trailAt, along, meet, pull, slopeAt, sample, rockAdder, plant, posts, arches, falls, rocks, trees, H, bio, bio2, light, tD, tS, id, B, HALF } = K;
   const on = (s, a, b, i, o) => ss(a - i, a, s) * (1 - ss(b, b + o, s)), pk = (x, z, X, Z, h, R) => { const d = Math.hypot(x - X, z - Z) / R; return d < 1 ? h * (1 - d) ** 1.35 : 0; };
@@ -10,7 +10,7 @@ export function wild(K) {
     let y = pts.map(() => 0); for (let i = 0; i < ks.length - 1; i++) for (let j = ks[i]; j <= ks[i + 1]; j++) y[j] = lerp(C[i][2], C[i + 1][2], (j - ks[i]) / Math.max(1, ks[i + 1] - ks[i]));
     y = soften(y, 8, 2); pts.forEach((p, i) => p.y = y[i] + noise(p.x / 15, p.z / 15) * rough);
   }
-  const profile = (M, land, rough) => () => { K.flat(); plan(M.trail, trail, rough); spurs.forEach((l, i) => { const at = trail.reduce((a, p) => Math.hypot(p.x - l[0].x, p.z - l[0].z) < Math.hypot(a.x - l[0].x, a.z - l[0].z) ? p : a); M.spurs[i][0][2] = at.y; plan(M.spurs[i], l, 0); }); M.set?.(); hash = null; meet(land, 8200); broad = new Float32Array(BN * BN).fill(NaN); };
+  const profile = (M, land, rough) => () => { K.flat(); plan(M.trail, trail, rough); spurs.forEach((l, i) => { const at = trail.reduce((a, p) => Math.hypot(p.x - l[0].x, p.z - l[0].z) < Math.hypot(a.x - l[0].x, a.z - l[0].z) ? p : a); M.spurs[i][0][2] = at.y; plan(M.spurs[i], l, 0); if (M.ladakh) { const d = at.y - l[0].y; l.forEach((p, j) => { p.y += d * (1 - ss(1, 14, j)); }); } }); M.set?.(); hash = null; meet(land, 8200); broad = new Float32Array(BN * BN).fill(NaN); };
   // stand towers wherever they fit between the roads
   const scatterTowers = (seed, n, R0, R1, gap, ok, top) => { const r = rng(seed), out = [], all = [trail, ...spurs].flat(); for (let k = 0; k < 2600 && out.length < n; k++) { const x = (r() * 2 - 1) * 300, z = (r() * 2 - 1) * 300, R = R0 + r() ** 1.6 * (R1 - R0), a = r(); if (!ok(x, z, R) || out.some(o => Math.hypot(o[0] - x, o[1] - z) < o[2] + R + gap)) continue; let near = 1e9, y = 0; for (const p of all) { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < near) { near = d; y = p.y; } } if (Math.sqrt(near) < R * 1.25 + 7) continue; out.push([x, z, R, top(x, z, y, a)]); } return out; };
   const towerAt = (list, x, z, h, foot) => { // towers are looked up by 40 m squares
@@ -22,9 +22,9 @@ export function wild(K) {
   // one piece of ground: the land, the side tracks, and every road section that is active here
   const cell = (M, land, detail) => (x, z, sd, d, s, ty, xd, xy) => {
     let h = shape(M, land, x, z); h += detail(x, z, h);
-    if (xd < 34) { const w = 2.4 + noise(x / 8, z / 8) * .5; h = lerp(xy + noise(x / 2.1, z / 2.1) * .17 + noise(x / 5, z / 5) * .3, h, ss(w, w + 8, xd)); }
+    if (xd < 34) { const w = 2.4 + noise(x / 8, z / 8) * .5; h = lerp(xy + noise(x / 2.1, z / 2.1) * .17 + noise(x / 5, z / 5) * .3, h, Math.max(ss(w, w + 8, xd), M.gap ? M.gap(x, z) : 0)); }
     if (d >= 34) return h;
-    let w0 = 2.7, w1 = 8, still = 0, g = ty; const wob = noise(x / 11 + 40, z / 11), S6 = clamp(sd, -6, 6), open = ss(3.5, 13, xd); // open: 0 on a side track, so cliffs and walls leave a way through
+    let w0 = 2.7, w1 = 8, still = 0, g = ty, span = 0; const wob = noise(x / 11 + 40, z / 11), S6 = clamp(sd, -6, 6), open = ss(3.5, 13, xd); // open: 0 on a side track, so cliffs and walls leave a way through
     for (const q of M.sec) {
       if (s < q.a - 16 || s > q.b + 16) continue; const v = on(s, q.a, q.b, q.i ?? 9, q.o ?? 10); if (v <= 0) continue;
       if (q.k === 'cliff') { const out = sd * q.side > 0; h += v * open * (out ? -ss(3, 11, d) * q.drop : ss(3, 6.4, d) * q.wall) * (1 - ss(17, 33, d)); g -= v * S6 * q.side * q.tilt; w0 -= .6 * v; w1 -= 3.6 * v; }
@@ -38,11 +38,12 @@ export function wild(K) {
       else if (q.k === 'mud') { g -= v * (q.deep + Math.max(0, noise(x / 3, z / 3)) * .4); const ru = (d - .88) / .34; g -= v * Math.exp(-ru * ru) * .16; w0 += 1.6 * v; }
       else if (q.k === 'wade') { g += v * noise(x / 1.4, z / 1.4) * .18; w0 += q.w * v; w1 -= q.steep * v; still = Math.max(still, v); }
       else if (q.k === 'swell') { g += v * Math.sin(s * q.f) * q.amp; still = Math.max(still, v); }
+      else if (q.k === 'span') { span = on(s, q.a, q.b, 2.5, 2.5); w1 -= 3 * v; } // a bridge: the ground under it stays a river
       else if (q.k === 'wide') { w0 += q.w * v; w1 += q.w * 1.5 * v; }
     }
     let t = ss(w0, Math.max(w0 + 2, w1 + wob * 1.3), d); if (s > K.len() - 18) t = ss(9, 18, d);
     g += (noise(x / 2.3, z / 2.3) * .12 + noise(x / 6, z / 6) * .2) * (1 - still * .5); const ru = (d - .88) / .3; g -= Math.exp(-ru * ru) * .08 * (1 - still);
-    return lerp(g, h, t);
+    return lerp(g, h, Math.max(t, span));
   };
   // ground cover: f gets everything known about a point and answers with amounts from 0 to 1
   const paint = f => () => { for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) {
@@ -183,5 +184,6 @@ export function wild(K) {
       t.over(S.tideEnd - 8, 9.5, 12, 2.7, 17); { const [x, z] = along(K.len() - 3, 7.5); coast.house = [x, sample(H, x, z) - .5, z]; posts.push({ x, z, y: sample(H, x, z) - 2, r: 2.3 }); for (let i = rocks.length - 1; i >= 0; i--) if (Math.hypot(rocks[i].x - x, rocks[i].z - z) < 4) rocks.splice(i, 1); for (let i = trees.length - 1; i >= 0; i--) if (Math.hypot(trees[i].x - x, trees[i].z - z) < 14) trees.splice(i, 1); } } };
   coast.profile = profile(coast, coastLand, .3); coast.cell = cell(coast, coastLand, (x, z) => noise(x / 3.1, z / 3.1) * .1);
   moreMaps(K, { MAPS, on, pk, profile, cell, paint, tools, spill, by, end, named, at, far, pull });
+  ladakhMaps(K, { MAPS, on, pk, profile, cell, paint, tools, spill, by, end, named, at, far, pull });
   return MAPS;
 }

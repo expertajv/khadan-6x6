@@ -30,7 +30,7 @@ export function makeWorldTextures() {
   U.uH.value = data(H, N, { f: THREE.RedFormat, t: THREE.FloatType, min: THREE.NearestFilter, mag: THREE.NearestFilter });
   U.uC.value = data(ctrl, N); U.uB.value = data(bio, B); U.uS.value = data(bio2, B); refreshWorld(); U.uL.value = data(light, B);
 }
-export function refreshWorld() { for (const k of ['uH', 'uC', 'uB', 'uS', 'uL']) if (U[k].value) U[k].value.needsUpdate = true; U.uWater.value = WATER; U.uMapX.value = MAP === 'salt' ? 1 : MAP === 'bloom' ? 2 : 0; U.uMapK.value = MAP === 'salt' ? 2 : MAP === 'bloom' ? -1 : MAP === 'frontier' ? 1 : MAP === 'range' || MAP === 'lake' ? -1 : MAP === 'mesa' ? 2 : MAP === 'fire' ? 3 : MAP === 'ice' ? -2 : MAP === 'jungle' ? -3 : MAP === 'coast' ? -4 : 0; U.uMist.value.set(...(cur.mist || [0, 0])); dirty.x0 = dirty.z0 = N; dirty.x1 = dirty.z1 = 0; }
+export function refreshWorld() { for (const k of ['uH', 'uC', 'uB', 'uS', 'uL']) if (U[k].value) U[k].value.needsUpdate = true; U.uWater.value = WATER; U.uMapX.value = { salt: 1, bloom: 2, leh: 3, nubra: 4, pangong: 5, moriri: 6 }[MAP] || 0; U.uMapK.value = MAP === 'salt' || cur.ladakh ? 2 : MAP === 'bloom' ? -1 : MAP === 'frontier' ? 1 : MAP === 'range' || MAP === 'lake' ? -1 : MAP === 'mesa' ? 2 : MAP === 'fire' ? 3 : MAP === 'ice' ? -2 : MAP === 'jungle' ? -3 : MAP === 'coast' ? -4 : 0; U.uMist.value.set(...(cur.mist || [0, 0])); dirty.x0 = dirty.z0 = N; dirty.x1 = dirty.z1 = 0; }
 export const LAYERS = ['forrest_ground_01', 'forest_leaves_03', 'rocky_trail_02', 'brown_mud_03', 'rock_face_03', 'rocky_trail', 'aerial_beach_01', 'snow_02', 'river_small_rocks'];
 async function image(url) { const i = new Image(); i.src = url; await i.decode(); return i; }
 export async function loadTextures(progress, size) {

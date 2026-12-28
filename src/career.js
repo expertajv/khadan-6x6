@@ -4,15 +4,15 @@ import { PARTS, LOOKS, PRESETS, optsFor, clean, defaults } from './build.js';
 import { VEHICLES, FLEET } from './vehicles.js';
 
 export const rupees = n => '₹' + Math.round(n).toLocaleString('en-IN');
-export const VEH_PRICE = { six: 0, hauler: 1400000, monster: 1200000, trail: 350000, titan: 2600000 };
+export const VEH_PRICE = { six: 0, hauler: 1400000, monster: 1200000, trail: 350000, wagon: 550000, trophy: 900000, titan: 2600000 };
 // vehicles that are no longer sold: what was paid for them, and for their parts, is given back once
-const OLD = { wagon: 550000, buggy: 700000, trophy: 900000 }, OLDP = { ladder: 110000, short: 60000, spare: 40000, wing: 80000, cell: 50000, full: 60000, 35: 80000, t35: 60000, i6t: 280000, turbo: 240000, p4t: 150000, r8s: 480000 };
+const OLD = { buggy: 700000 }, OLDP = { ladder: 110000, short: 60000, spare: 40000, wing: 80000, cell: 50000, full: 60000, 35: 80000, t35: 60000, i6t: 280000, turbo: 240000, p4t: 150000, r8s: 480000 };
 const PRICE = { // anything not listed is free
   top: { open: 90000 }, bumper: { stub: 70000 }, guard: { bar: 60000, mesh: 90000 }, grille: { bars: 15000, mesh: 20000, billet: 35000 }, marks: { on: 12000 }, visor: { on: 18000 }, figure: { horns: 20000, spear: 15000, star: 15000 }, flare: { wide: 50000 }, exhaust: { stack: 60000 }, steps: { slide: 80000 },
-  cargo: { camper: 180000, tanker: 200000, crane: 240000, box: 150000, fuel: 240000, logs: 240000, pipes: 60000, bed: 0, soft: 15000, tin: 40000, tray: 10000, tower: 380000, crew: 320000 },
+  cargo: { camper: 180000, tanker: 200000, crane: 240000, box: 150000, fuel: 240000, logs: 240000, pipes: 60000, bed: 0, soft: 15000, tin: 40000, tray: 10000, ladder: 110000, short: 60000, cell: 50000, tower: 380000, crew: 320000 },
   skirt: { full: 240000 }, station: { light: 60000, dome: 140000 }, spots: { two: 12000, four: 20000 }, flaps: { black: 5000, red: 5000, white: 5000 },
-  tyre: { rc: 170000, sand: 170000, stud: 170000 }, size: { 42: 110000, 46: 240000, 53: 220000, m73: 260000, r37: 60000, r40: 130000, t82: 380000, t88: 620000 }, rim: { five: 30000, steel: 20000, mesh: 40000, lock: 60000, dish: 70000, split: 40000, turbine: 50000, web: 40000, blade: 45000, cross: 55000, mil: 25000 },
-  engine: { v8t: 320000, v12: 650000, d15: 600000, bbs: 700000, p4: 60000, v6: 220000, t27: 1100000 }, hood: { scoop: 25000, louvre: 20000, blower: 120000 }, gears: { crawl: 120000, road: 80000 }, winch: { heavy: 180000 }, rsteer: { on: 220000 }
+  tyre: { rc: 170000, sand: 170000, stud: 170000 }, size: { 42: 110000, 46: 240000, 53: 220000, m73: 260000, r37: 60000, r40: 130000, d40: 130000, t82: 380000, t88: 620000 }, rim: { five: 30000, steel: 20000, mesh: 40000, lock: 60000, dish: 70000, split: 40000, turbine: 50000, web: 40000, blade: 45000, cross: 55000, mil: 25000 },
+  engine: { v8t: 320000, v12: 650000, d15: 600000, bbs: 700000, p4: 60000, v6: 220000, i6t: 280000, r8s: 480000, t27: 1100000 }, hood: { scoop: 25000, louvre: 20000, blower: 120000 }, gears: { crawl: 120000, road: 80000 }, winch: { heavy: 180000 }, rsteer: { on: 220000 }
 };
 export const priceOf = (veh, k, id) => String(defaults(veh)[k]) === String(id) ? 0 : PRICE[k]?.[id] || 0;
 
@@ -60,7 +60,19 @@ export const MISSIONS = [
   { id: 's3', map: 'salt', kind: 'run', name: 'Mirror to sky', text: 'The whole way from the flooded salt to the top of the painted hills, over both knife ridges.', from: -1, to: 12, time: 'Golden', pay: 1300000, after: 26, gold: 2.8 },
   { id: 'b1', map: 'bloom', kind: 'haul', name: 'Tea for the high village', text: 'Porcelain and tea, up the river, over the field walls and along the hanging road. Nothing may fall off.', from: -1, to: 7, time: 'Morning', pay: 560000, after: 13, fragile: .9, gold: 2.9 },
   { id: 'b2', map: 'bloom', kind: 'rescue', name: 'Festival guests', text: 'A wagon full of guests has slid off the field wall, just below the village. Winch it back to the road.', from: 4, at: 7, pay: 560000, after: 17, stuck: { veh: 'wagon', paint: '#8f1a10' } },
-  { id: 'b3', map: 'bloom', kind: 'run', name: 'From blossom to snow', text: 'River, rice, village, cedar and ice in a single day. The shrine keeper is waiting.', from: -1, to: 14, time: 'Morning', pay: 1400000, after: 28, gold: 2.8 }
+  { id: 'b3', map: 'bloom', kind: 'run', name: 'From blossom to snow', text: 'River, rice, village, cedar and ice in a single day. The shrine keeper is waiting.', from: -1, to: 14, time: 'Morning', pay: 1400000, after: 28, gold: 2.8 },
+  { id: 'k1', map: 'leh', kind: 'run', name: 'Open the pass', text: 'The snow walls of Zoji La have just been cut. Be the first over the top and through the Suru at Kargil.', from: -1, to: 2, time: 'Morning', pay: 480000, after: 12, gold: 3.4 },
+  { id: 'k2', map: 'leh', kind: 'haul', name: 'Lamps for Lamayuru', text: 'Glass butter lamps for the monastery festival. Up the steps of Namika La and over Fotu La without breaking them.', from: 4, to: 8, pay: 580000, after: 16, fragile: 1, gold: 3 },
+  { id: 'k3', map: 'leh', kind: 'run', name: 'Zoji La to Leh', text: 'The whole highway: three passes, the Moonland and two rivers, up to the red temple above Leh before the light goes.', from: -1, to: 17, time: 'Golden', pay: 1400000, after: 29, gold: 2.8 },
+  { id: 'n1', map: 'nubra', kind: 'haul', name: 'Oxygen for Khardung La', text: 'The medical post on the pass is out of oxygen. Take the cylinders up the snow shelf and the icy steps.', from: -1, to: 4, pay: 540000, after: 14, fragile: .9, gold: 2.9 },
+  { id: 'n2', map: 'nubra', kind: 'rescue', name: 'Off the road at Khalsar', text: 'A family wagon went off the road below Khardung village. Winch it back up.', from: 7, at: 8, s: 1494, time: 'Overcast', pay: 600000, after: 18, stuck: { veh: 'wagon', paint: '#e9e4d6' } },
+  { id: 'n3', map: 'nubra', kind: 'run', name: 'The road to Turtuk', text: 'Over the great pass, across the cold dunes of Hunder and along the Shyok to the last village.', from: -1, to: 15, time: 'Morning', pay: 1400000, after: 30, gold: 2.8 },
+  { id: 'p1', map: 'pangong', kind: 'run', name: 'First light on Pangong', text: 'Over Chang La and through the Tangtse gorge, to be at the water when the sun reaches it.', from: -1, to: 5, time: 'Morning', pay: 560000, after: 15, gold: 3.2 },
+  { id: 'p2', map: 'pangong', kind: 'collect', name: 'Night sky meters', text: 'Five instruments between Chushul and Hanle measure how dark the sky is. Collect them for the observatory.', from: 8, to: 12, count: 5, time: 'Night', pay: 640000, after: 19, gold: 3 },
+  { id: 'p3', map: 'pangong', kind: 'run', name: 'Road in the sky', text: 'From Zingral to Umling La at 5,798 metres. One of the highest roads anyone has ever built.', from: -1, to: 17, pay: 1600000, after: 32, gold: 2.8 },
+  { id: 't1', map: 'moriri', kind: 'haul', name: 'Wool from Korzok', text: 'Take the herders their winter supplies, past the salt bog of Tso Kar and along the lake.', from: 3, to: 6, pay: 560000, after: 15, fragile: .8, gold: 3 },
+  { id: 't2', map: 'moriri', kind: 'rescue', name: 'Lost on the More Plains', text: 'No road signs, no trees, and one wagon that drove the wrong way. Find it and pull it out.', from: 6, at: 7, time: 'Golden', pay: 620000, after: 20, stuck: { veh: 'wagon', paint: '#7a2d18' } },
+  { id: 't3', map: 'moriri', kind: 'run', name: 'Down the Gata Loops', text: 'Two high passes, two lakes, the plains and the hairpins: the whole southern road to Sarchu.', from: -1, to: 15, time: 'Golden', pay: 1500000, after: 33, gold: 2.8 }
 ];
 export const KINDS = { run: 'Timed run', haul: 'Delivery', collect: 'Search', rescue: 'Recovery', clean: 'Careful driving' };
 export const MEDALS = ['', 'Bronze', 'Silver', 'Gold'], MULT = [0, 1, 1.25, 1.5], REPEAT = .4, HARD_PAY = 1.5;

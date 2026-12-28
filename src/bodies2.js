@@ -6,6 +6,7 @@ import { titan } from './titan.js';
 export const SIZE = { // w half width, sill/belt heights, nose and tail, wheel arches (AR, AY), windscreen base and top, roof, back of the cab
   monster: { w: .87, sill: 1.42, sillN: 1.58, sillR: 1.56, belt: 2.08, nose: 2.6, tail: -2.56, AR: .72, AY: 1.36, ws: 1.14, wt: .88, roof: 2.92, back: -.94, eye: 1.86, floor: 1.6 },
   trail: { w: .8, sill: .66, sillN: .84, sillR: .82, belt: 1.3, nose: 2.02, tail: -1.86, AR: .6, AY: .52, ws: 1.02, wt: .82, roof: 2.16, back: -.72, eye: 1.1, floor: .8 },
+  trophy: { w: .9, sill: .7, sillN: .96, sillR: 1.0, belt: 1.34, nose: 2.46, tail: -2.3, AR: .64, AY: .6, ws: 1.14, wt: .82, roof: 2.16, back: -.9, eye: 1.12, floor: .85 },
   titan: { w: 1.04, sill: 1.64, sillN: 1.8, sillR: 1.74, belt: 2.42, nose: 3.72, tail: -4.02, AR: .84, AY: 1.4, ws: 1.55, wt: 1.2, roof: 3.36, back: -.72, eye: 2.2, floor: 1.92 }
 };
 const vec = l => new THREE.Shape(l.map(p => new THREE.Vector2(...p)));
