@@ -43,5 +43,5 @@ export function results(run, time, S, career) { // work out medal and pay, bank 
 }
 export function boardHTML(career, hard) { const pay = (m, k) => career.reward(m, k, 100, hard);
   const card = m => { const open = career.open(m), d = career.done[m.id] || 0, need = m.after - career.count; return `<article class="mis${open ? '' : ' shut'}"><h3>${m.name}</h3><p class="k">${KINDS[m.kind]}${m.time === 'Night' ? ', at night' : ''}${m.lend ? `. ${VEHICLES[PRESETS[m.lend].veh || 'six'].name} lent to you` : ''}</p><p>${m.text}${m.kind === 'rescue' && open ? ' Heavy vehicles pull best.' : ''}</p><div class="mf"><span>${d ? `<b>${MEDALS[d]}</b>, again for ${rupees(pay(m, 1))}` : `${rupees(pay(m, 1))} to ${rupees(pay(m, 3))}`}</span>${open ? `<button data-go="${m.id}"${d ? '' : ' class="hot"'}>${d ? 'Play again' : 'Start'}</button>` : `<span class="need">Finish ${need} more</span>`}</div></article>`; };
-  return Object.entries(T.MAPS).map(([k, v]) => `<section><h4>${v.name}${v.hard ? ', hard trail' : ''}</h4><div class="grid">${MISSIONS.filter(m => m.map === k).map(card).join('')}</div></section>`).join('');
+  return Object.entries(T.MAPS).map(([k, v]) => `<section><h4>${v.name}${v.extreme ? ', extreme trail' : v.hard ? ', hard trail' : ''}</h4><div class="grid">${MISSIONS.filter(m => m.map === k).map(card).join('')}</div></section>`).join('');
 }

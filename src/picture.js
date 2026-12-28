@@ -18,7 +18,7 @@ export class Picture {
   setSize(w, h) { this.main.setSize(w, h); this.beams?.setSize(w, h); let a = Math.max(1, w >> 2), b = Math.max(1, h >> 2); for (let i = 0; i < 5; i++) { this.down[i].setSize(a, b); this.up[i]?.setSize(a, b); a = Math.max(1, a >> 1); b = Math.max(1, b >> 1); } }
   pass(m, a, to, b) { const u = m.uniforms; if (a) { u.tA.value = a.texture; u.px.value.set(1 / a.width, 1 / a.height); } if (b) u.tB.value = b.texture; this.quad.material = m; this.r.setRenderTarget(to); this.r.render(this.qs, this.qc); }
   render() {
-    const r = this.r, on = this.glow && !this.noGlow; r.setRenderTarget(this.main); r.clear(); r.render(this.scene, this.cam);
+    const r = this.r, on = this.glow && !this.noGlow; if (this.scene === this.world) this.before?.(); r.setRenderTarget(this.main); r.clear(); r.render(this.scene, this.cam);
     const ac = r.autoClear, sh = r.shadowMap.autoUpdate; r.autoClear = false; r.shadowMap.autoUpdate = false;
     if (on) { const d = this.down, u = this.up; this.pass(this.bright, this.main, d[0]); for (let i = 1; i < 5; i++) this.pass(this.dn, d[i - 1], d[i]); let t = d[4]; for (let i = 3; i >= 0; i--) { this.pass(this.upm, t, u[i], d[i]); t = u[i]; } }
     { const v = this.beams?.on && this.scene === this.world && this.beams.render(this, this.main.depthTexture, this.cam, this.sun), u = this.fin.uniforms; u.uVol.value = v ? 1 : 0; if (v) { u.tVol.value = v.texture; u.tDep.value = this.main.depthTexture; u.uVp.value.set(v.width, v.height); u.uNF.value.set(this.cam.near, this.cam.far); } }

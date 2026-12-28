@@ -1,6 +1,6 @@
 // Shared look: uniforms, texture arrays, and one patch that gives every material baked sun, sky occlusion and haze.
 import * as THREE from 'three';
-import { H, ctrl, bio, bio2, light, WATER, MAP, N, B, HALF, CELL, dirty, normals } from './terrain.js';
+import { H, ctrl, bio, bio2, light, WATER, MAP, cur, N, B, HALF, CELL, dirty, normals } from './terrain.js';
 
 const data = (a, n, o = {}) => { const t = new THREE.DataTexture(a, n, n, o.f || THREE.RGBAFormat, o.t || THREE.UnsignedByteType); t.minFilter = o.min || THREE.LinearMipmapLinearFilter; t.magFilter = o.mag || THREE.LinearFilter; t.generateMipmaps = !o.min; t.anisotropy = o.min ? 1 : 4; t.needsUpdate = true; return t; };
 // value noise stored once in a picture: one lookup instead of four hashes
@@ -23,14 +23,14 @@ const LIGHTS = THREE.ShaderChunk.lights_fragment_begin.replace(/RE_Direct\( dire
 const MAPS_ = THREE.ShaderChunk.lights_fragment_maps.replace('radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );', 'if ( material.roughness > .72 ) radiance += iblIrradiance * RECIPROCAL_PI; else radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );');
 export const U = {
   uN: { value: noise },
-  uH: { value: null }, uC: { value: null }, uS: { value: null }, uWater: { value: 0 }, uMapK: { value: 0 }, uB: { value: null }, uL: { value: null }, uDiff: { value: null }, uNrm: { value: null },
-  uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() }, uFogC: { value: new THREE.Color() }, uFogSun: { value: new THREE.Color() }, uFogD: { value: .003 }, uFocus: { value: new THREE.Vector3() }, uIn: { value: 0 }, uAmb: { value: new THREE.Color(0) }, uUG: { value: new THREE.Color(0) }, uUGp: { value: new THREE.Vector4(0, 0, 0, 1) }, uUGs: { value: new THREE.Vector3(2, .8, 0) }
+  uH: { value: null }, uC: { value: null }, uS: { value: null }, uWater: { value: 0 }, uMapK: { value: 0 }, uMapX: { value: 0 }, uB: { value: null }, uL: { value: null }, uDiff: { value: null }, uNrm: { value: null },
+  uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() }, uFogC: { value: new THREE.Color() }, uFogSun: { value: new THREE.Color() }, uFogD: { value: .003 }, uFocus: { value: new THREE.Vector3() }, uIn: { value: 0 }, uAmb: { value: new THREE.Color(0) }, uMist: { value: new THREE.Vector2(0, 0) }, uUG: { value: new THREE.Color(0) }, uUGp: { value: new THREE.Vector4(0, 0, 0, 1) }, uUGs: { value: new THREE.Vector3(2, .8, 0) }
 };
 export function makeWorldTextures() {
   U.uH.value = data(H, N, { f: THREE.RedFormat, t: THREE.FloatType, min: THREE.NearestFilter, mag: THREE.NearestFilter });
   U.uC.value = data(ctrl, N); U.uB.value = data(bio, B); U.uS.value = data(bio2, B); refreshWorld(); U.uL.value = data(light, B);
 }
-export function refreshWorld() { for (const k of ['uH', 'uC', 'uB', 'uS', 'uL']) if (U[k].value) U[k].value.needsUpdate = true; U.uWater.value = WATER; U.uMapK.value = MAP === 'frontier' ? 1 : MAP === 'range' || MAP === 'lake' ? -1 : MAP === 'mesa' ? 2 : MAP === 'fire' ? 3 : 0; dirty.x0 = dirty.z0 = N; dirty.x1 = dirty.z1 = 0; }
+export function refreshWorld() { for (const k of ['uH', 'uC', 'uB', 'uS', 'uL']) if (U[k].value) U[k].value.needsUpdate = true; U.uWater.value = WATER; U.uMapX.value = MAP === 'salt' ? 1 : MAP === 'bloom' ? 2 : 0; U.uMapK.value = MAP === 'salt' ? 2 : MAP === 'bloom' ? -1 : MAP === 'frontier' ? 1 : MAP === 'range' || MAP === 'lake' ? -1 : MAP === 'mesa' ? 2 : MAP === 'fire' ? 3 : MAP === 'ice' ? -2 : MAP === 'jungle' ? -3 : MAP === 'coast' ? -4 : 0; U.uMist.value.set(...(cur.mist || [0, 0])); dirty.x0 = dirty.z0 = N; dirty.x1 = dirty.z1 = 0; }
 export const LAYERS = ['forrest_ground_01', 'forest_leaves_03', 'rocky_trail_02', 'brown_mud_03', 'rock_face_03', 'rocky_trail', 'aerial_beach_01', 'snow_02', 'river_small_rocks'];
 async function image(url) { const i = new Image(); i.src = url; await i.decode(); return i; }
 export async function loadTextures(progress, size) {
@@ -56,7 +56,7 @@ export function uploadDirty(renderer) {
   d.x0 = d.z0 = N; d.x1 = d.z1 = 0;
 }
 export const GLSL = /*glsl*/`
-uniform highp sampler2D uH; uniform sampler2D uC,uB,uL,uS,uN; uniform float uTime,uWater,uMapK; uniform vec3 uSunDir,uSunCol,uFogC,uFogSun,uFocus; uniform float uFogD,uIn; uniform vec3 uAmb;
+uniform highp sampler2D uH; uniform sampler2D uC,uB,uL,uS,uN; uniform float uTime,uWater,uMapK,uMapX; uniform vec3 uSunDir,uSunCol,uFogC,uFogSun,uFocus; uniform float uFogD,uIn; uniform vec3 uAmb; uniform vec2 uMist;
 const float HALF=${HALF.toFixed(2)}, CELL=${CELL.toFixed(2)};
 vec2 wuv(vec2 p){return (p+HALF)/(2.*HALF);}
 float hAt(ivec2 i){return texelFetch(uH,clamp(i,ivec2(0),ivec2(${N - 1})),0).r;}
@@ -66,7 +66,14 @@ float vn(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return textureLod(uN,(i+f
 float vnp(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
 float h31(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
 float vn3(vec3 p){vec3 i=floor(p),f=p-i;f=f*f*(3.-2.*f);vec2 u=i.xy+vec2(37.,17.)*i.z+f.xy+.5;return mix(textureLod(uN,u/256.,0.).r,textureLod(uN,(u+vec2(37.,17.))/256.,0.).r,f.z);}
-vec3 haze(vec3 c,vec3 wp){vec3 v=wp-cameraPosition;float d=length(v);vec3 r=v/max(d,1e-3);float a=max(0.,1.-exp(-max(0.,d-6.)*uFogD*(1.+1.2*exp(-max(0.,wp.y-2.)*.09))));float s=pow(max(dot(r,uSunDir),0.),7.);return mix(c,uFogC+uFogSun*s,a);}
+// salt crust: flat plates with raised white edges
+vec3 salt_(vec2 p,float k,out float e){vec2 q=p*.62+vec2(vn(p*.5),vn(p*.5+9.))*.7,i=floor(q),f=q-i;float a=9.,b=9.;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 g=vec2(x,y),o=vec2(h21(i+g),h21(i+g+37.))*.8+.1;float d=length(g+o-f);if(d<a){b=a;a=d;}else b=min(b,d);}e=smoothstep(.13,.02,b-a);return mix(vec3(.6,.585,.55),vec3(.8,.79,.77),vn(p*2.7)*.5+vn(p*.21)*.5)*(.86+.2*k)+e*.16;}
+// glacier ice: blue where it is steep and deep, bands of old snow, frosted on top
+vec3 berg_(vec3 p,vec3 n){float b=vn(vec2(p.y*.9+vn(p.xz*.16)*4.,7.)),k=vn(p.xz*.7+p.y*.8)*.6+vn(p.xz*2.3-p.y*2.)*.4;vec3 c=mix(vec3(.025,.17,.33),vec3(.2,.52,.68),b*.34+k*.6);c=mix(c,vec3(.42,.66,.76),smoothstep(.6,.86,b)*(.12+.38*k));return mix(c,vec3(.7,.79,.87),smoothstep(.55,.9,n.y+k*.2-.1)*.75);}
+// jungle sandstone and sea-cliff basalt: streaks run down the wall, green grows on every ledge
+vec3 crag_(vec3 c,vec3 p,float ny){float a=vn(vec2(dot(p.xz,vec2(.7,.72))*.5+vn(p.xz*.1)*3.,p.y*.05)),b=vn(vec2(dot(p.xz,vec2(-.66,.75))*1.5,p.y*.1+9.)),y=vn(vec2(p.y*.4+vn(p.xz*.06)*5.,3.)),L=dot(c,vec3(.33));vec3 r=uMapK>-3.5?mix(vec3(1.5,1.32,1.08),vec3(1.95,1.5,1.02),y):mix(vec3(.62,.52,.46),vec3(1.15,.62,.4),smoothstep(.5,.75,y));r*=mix(.42,1.15,smoothstep(.22,.62,a*.6+b*.4));
+ float g=smoothstep(.5,.7,vn(p.xz*.23+p.y*.11)*.55+vn(p.xz*1.1+p.y*.6)*.3+ny*.45-.12);return mix(L*r,vec3(.045,.095,.018)*(.55+b),g*(uMapK>-3.5?.85:.95));}
+vec3 haze(vec3 c,vec3 wp){vec3 v=wp-cameraPosition;float d=length(v);vec3 r=v/max(d,1e-3);float a=max(0.,1.-exp(-max(0.,d-6.)*uFogD*(1.+1.2*exp(-max(0.,wp.y-2.)*.09)+uMist.x*exp(-max(0.,wp.y-uMist.y)*.055))));float s=pow(max(dot(r,uSunDir),0.),7.);return mix(c,uFogC+uFogSun*s,a);}
 `;
 // p: {key, vPars, vNormal, vBegin, fPars, fMap, fNormal, fRough, fEnd, fClear}
 export function patch(mat, p = {}) {

@@ -4,14 +4,15 @@ import { PARTS, LOOKS, PRESETS, optsFor, clean, defaults } from './build.js';
 import { VEHICLES, FLEET } from './vehicles.js';
 
 export const rupees = n => '₹' + Math.round(n).toLocaleString('en-IN');
-export const VEH_PRICE = { six: 0, hauler: 1400000, monster: 1200000 };
+export const VEH_PRICE = { six: 0, hauler: 1400000, monster: 1200000, trail: 350000, titan: 2600000 };
 // vehicles that are no longer sold: what was paid for them, and for their parts, is given back once
-const OLD = { wagon: 550000, buggy: 700000, trail: 300000, trophy: 900000 }, OLDP = { ladder: 110000, short: 60000, spare: 40000, wing: 80000, tin: 30000, tray: 40000, cell: 50000, full: 60000, 35: 80000, t35: 60000, r40: 110000, i6t: 280000, turbo: 240000, p4t: 150000, r8s: 480000 };
+const OLD = { wagon: 550000, buggy: 700000, trophy: 900000 }, OLDP = { ladder: 110000, short: 60000, spare: 40000, wing: 80000, cell: 50000, full: 60000, 35: 80000, t35: 60000, i6t: 280000, turbo: 240000, p4t: 150000, r8s: 480000 };
 const PRICE = { // anything not listed is free
   top: { open: 90000 }, bumper: { stub: 70000 }, guard: { bar: 60000, mesh: 90000 }, grille: { bars: 15000, mesh: 20000, billet: 35000 }, marks: { on: 12000 }, visor: { on: 18000 }, figure: { horns: 20000, spear: 15000, star: 15000 }, flare: { wide: 50000 }, exhaust: { stack: 60000 }, steps: { slide: 80000 },
-  cargo: { camper: 180000, tanker: 200000, crane: 240000, box: 150000, fuel: 240000, logs: 240000, pipes: 60000, bed: 0 },
-  tyre: { rc: 170000, sand: 170000, stud: 170000 }, size: { 42: 110000, 46: 240000, 53: 220000, m73: 260000 }, rim: { five: 30000, steel: 20000, mesh: 40000, lock: 60000, dish: 70000, split: 40000, turbine: 50000 },
-  engine: { v8t: 320000, v12: 650000, d15: 600000, bbs: 700000 }, hood: { scoop: 25000, louvre: 20000, blower: 120000 }, gears: { crawl: 120000, road: 80000 }, winch: { heavy: 180000 }, rsteer: { on: 220000 }
+  cargo: { camper: 180000, tanker: 200000, crane: 240000, box: 150000, fuel: 240000, logs: 240000, pipes: 60000, bed: 0, soft: 15000, tin: 40000, tray: 10000, tower: 380000, crew: 320000 },
+  skirt: { full: 240000 }, station: { light: 60000, dome: 140000 }, spots: { two: 12000, four: 20000 }, flaps: { black: 5000, red: 5000, white: 5000 },
+  tyre: { rc: 170000, sand: 170000, stud: 170000 }, size: { 42: 110000, 46: 240000, 53: 220000, m73: 260000, r37: 60000, r40: 130000, t82: 380000, t88: 620000 }, rim: { five: 30000, steel: 20000, mesh: 40000, lock: 60000, dish: 70000, split: 40000, turbine: 50000, web: 40000, blade: 45000, cross: 55000, mil: 25000 },
+  engine: { v8t: 320000, v12: 650000, d15: 600000, bbs: 700000, p4: 60000, v6: 220000, t27: 1100000 }, hood: { scoop: 25000, louvre: 20000, blower: 120000 }, gears: { crawl: 120000, road: 80000 }, winch: { heavy: 180000 }, rsteer: { on: 220000 }
 };
 export const priceOf = (veh, k, id) => String(defaults(veh)[k]) === String(id) ? 0 : PRICE[k]?.[id] || 0;
 
@@ -44,7 +45,22 @@ export const MISSIONS = [
   { id: 'm3', map: 'mesa', kind: 'run', name: 'Canyon Point', text: 'From the desert floor over the cliff road and the stone bridge to the lookout.', from: -1, to: 10, pay: 760000, after: 15, gold: 3.4 },
   { id: 'h1', map: 'fire', kind: 'run', name: 'Lake of fire', text: 'Cross the lava lake at night. Six metres of rock, and nothing but fire on both sides.', from: -1, to: 2, time: 'Night', pay: 360000, after: 7, gold: 3.8 },
   { id: 'h2', map: 'fire', kind: 'haul', name: 'Listening to the mountain', text: 'Carry earthquake sensors over the razor rock and up the lava steps. They do not like bumps.', from: 2, to: 5, pay: 420000, after: 11, fragile: 1.2, gold: 3.4 },
-  { id: 'h3', map: 'fire', kind: 'run', name: 'Fire Crown', text: 'The whole volcano, from the burnt forest to the crater rim, in the dark.', from: -1, to: 10, time: 'Night', pay: 900000, after: 19, gold: 3.4 }
+  { id: 'h3', map: 'fire', kind: 'run', name: 'Fire Crown', text: 'The whole volcano, from the burnt forest to the crater rim, in the dark.', from: -1, to: 10, time: 'Night', pay: 900000, after: 19, gold: 3.4 },
+  { id: 'i1', map: 'ice', kind: 'run', name: 'Over the frozen sea', text: 'Cross the cracked sea ice and the pressure ridge before the front closes the glacier gate.', from: -1, to: 2, time: 'Morning', pay: 420000, after: 9, gold: 3.4 },
+  { id: 'i2', map: 'ice', kind: 'haul', name: 'Heat for the ice camp', text: 'A research camp above the crevasses has lost its heating. Bring heaters through the blue canyon and up the icefall, in the dark.', from: 2, to: 6, time: 'Night', pay: 520000, after: 13, fragile: 1, gold: 2.8 },
+  { id: 'i3', map: 'ice', kind: 'run', name: 'Aurora Point', text: 'From the frozen sea to the summit in one night. The sky is worth it.', from: -1, to: 11, time: 'Night', pay: 1100000, after: 22, gold: 2.8 },
+  { id: 'j1', map: 'jungle', kind: 'haul', name: 'Seeds for the terraces', text: 'Up the riverbed, over the waterfall rocks and through the red swamp, with sacks that must stay on the truck.', from: -1, to: 3, time: 'Morning', pay: 440000, after: 10, fragile: .9, gold: 3 },
+  { id: 'j2', map: 'jungle', kind: 'collect', name: 'Sky orchids', text: 'Five sample boxes hang along the tower road, between the lower bridge and the landslide. Bring them down.', from: 5, to: 7, count: 5, pay: 520000, after: 14, gold: 3 },
+  { id: 'j3', map: 'jungle', kind: 'run', name: 'Heaven Gate', text: 'From the river to the top of the pillars, over both stone bridges, before the clouds close.', from: -1, to: 12, time: 'Morning', pay: 1200000, after: 23, gold: 2.8 },
+  { id: 'c1', map: 'coast', kind: 'run', name: 'Between two waves', text: 'Down the black sand and over the causeway while the swell washes across it. Do not stop on the stones.', from: -1, to: 3, pay: 440000, after: 11, gold: 3.4 },
+  { id: 'c2', map: 'coast', kind: 'rescue', name: 'Stranded on the cliff road', text: 'A wagon has slid off the sea cliff road in the storm wind. Winch it back before it goes over.', from: 5, at: 6, time: 'Overcast', pay: 540000, after: 15, stuck: { veh: 'wagon', paint: '#c98a1a' } },
+  { id: 'c3', map: 'coast', kind: 'run', name: 'Keeper of the light', text: 'The lamp at the cape has gone dark and a ship is coming. Take the whole coast by night.', from: -1, to: 12, time: 'Night', pay: 1300000, after: 25, gold: 2.8 },
+  { id: 's1', map: 'salt', kind: 'run', name: 'Across the mirror', text: 'Over the rock island and through the soft brine to the painted hills, before the evening wind breaks the crust.', from: -1, to: 3, pay: 460000, after: 12, gold: 3.4 },
+  { id: 's2', map: 'salt', kind: 'collect', name: 'Colours of the hills', text: 'A geologist left five sample boxes between the flash gullies and the balcony road. Bring them all.', from: 5, to: 7, count: 5, pay: 540000, after: 16, gold: 3 },
+  { id: 's3', map: 'salt', kind: 'run', name: 'Mirror to sky', text: 'The whole way from the flooded salt to the top of the painted hills, over both knife ridges.', from: -1, to: 12, time: 'Golden', pay: 1300000, after: 26, gold: 2.8 },
+  { id: 'b1', map: 'bloom', kind: 'haul', name: 'Tea for the high village', text: 'Porcelain and tea, up the river, over the field walls and along the hanging road. Nothing may fall off.', from: -1, to: 7, time: 'Morning', pay: 560000, after: 13, fragile: .9, gold: 2.9 },
+  { id: 'b2', map: 'bloom', kind: 'rescue', name: 'Festival guests', text: 'A wagon full of guests has slid off the field wall, just below the village. Winch it back to the road.', from: 4, at: 7, pay: 560000, after: 17, stuck: { veh: 'wagon', paint: '#8f1a10' } },
+  { id: 'b3', map: 'bloom', kind: 'run', name: 'From blossom to snow', text: 'River, rice, village, cedar and ice in a single day. The shrine keeper is waiting.', from: -1, to: 14, time: 'Morning', pay: 1400000, after: 28, gold: 2.8 }
 ];
 export const KINDS = { run: 'Timed run', haul: 'Delivery', collect: 'Search', rescue: 'Recovery', clean: 'Careful driving' };
 export const MEDALS = ['', 'Bronze', 'Silver', 'Gold'], MULT = [0, 1, 1.25, 1.5], REPEAT = .4, HARD_PAY = 1.5;

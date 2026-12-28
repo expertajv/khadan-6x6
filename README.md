@@ -7,10 +7,10 @@ A realistic 3D off-road driving game that runs in the browser. Read the ground, 
 It needs a desktop browser with WebGL 2 (Chrome, Edge, Brave, Safari or Firefox) and an internet connection. Phones get touch buttons, but the game is built for a computer.
 
 ## What's in it
-- **Three vehicles:** 6x6 pickup, 8x8 hauler and monster truck, each with its own parts, cabin and records
-- **Six maps:** The Valley (forest, deep mud, boulders, ledges), The Frontier (river, dunes, rock stairs, snow and ice), The High Range (a 2.5 km mountain climb with a lake ford, bog, boulder chute, shelf roads and a snow ridge, plus three side tracks and ten hidden cairns), and three hard trails: Black Lake (a mountain lake with a drowned shore, cliff ledge and sunken causeway), Red Mesa (slot canyon, red dunes, cliff road and a stone bridge) and Fire Mountain (a live volcano with lava to stay out of)
+- **Five vehicles:** 6x6 pickup, 8x8 hauler, monster truck, Ridge 4x4 (an open jeep) and Titan 6x6 (21 tonnes of armour on tyres as tall as a door), each with its own parts, cabin and records
+- **Eleven maps:** The Valley (forest, deep mud, boulders, ledges), The Frontier (river, dunes, rock stairs, snow and ice), The High Range (a 2.5 km mountain climb with a lake ford, bog, boulder chute, shelf roads and a snow ridge, plus three side tracks and ten hidden cairns), three hard trails: Black Lake (a mountain lake with a drowned shore, cliff ledge and sunken causeway), Red Mesa (slot canyon, red dunes, cliff road and a stone bridge) and Fire Mountain (a live volcano with lava to stay out of), and five extreme trails: Northern Lights (a cracked frozen sea, crevasses, an ice canyon and the aurora at night), Cloud Pillars (a riverbed, a red swamp and two stone bridges between jungle towers above the mist), Cape Storm (a causeway washed by real waves, sea cliffs and a lighthouse), Mirror Salt (a flooded salt flat that mirrors the sky, below striped hills) and Blossom Terraces (rice fields, blossom trees, a mountain village and a snow ridge)
 - **Hard mode:** less grip, softer ground, harder crashes, three recoveries, one repair and no direction arrow, on every map, with its own records and 1.5 times the pay
-- **Career:** 28 missions with medals, money and parts to buy, or free drive with everything unlocked
+- **Career:** 43 missions with medals, money and parts to buy, or free drive with everything unlocked
 - **Garage:** bodies, tyres, engines, suspension, paint, styling, cabin and driver
 - **Light and particles:** sun shafts through trees and dust, headlight beams, mud, sand, spray, leaves and fireflies
 - **Saving:** trucks, career, records and the drive in progress are kept in the browser, and a progress code moves them to another one

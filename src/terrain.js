@@ -1,5 +1,6 @@
 // Terrain data: one 2048x2048 heightfield (0.3 m cells) that is both drawn and driven on.
 // H = ground as drawn, P = ground plus rocks and logs (what the tyres feel).
+import { wild } from './lands.js';
 export const N = 2048, CELL = 0.3, HALF = N * CELL / 2, B = 1024;
 export let WATER = 1.75, MAP = '', cur = null; // water level and definition of the loaded map
 
@@ -66,7 +67,7 @@ function lay(C, out) {
 }
 function layTrail(C) {
   trail.length = 0; lay(C, trail); spurs.length = 0; if (cur.spurs) spurs.push(...cur.spurs.map(c => lay(c, [])));
-  cur.profile(); TRAIL_LEN = trail.at(-1).s; S = cur.features(); CHECKPOINTS.length = 0; CHECKPOINTS.push(...cur.checkpoints());
+  cur.profile(); TRAIL_LEN = trail.at(-1).s; S = cur.features(); CHECKPOINTS.length = 0; CHECKPOINTS.push(...cur.checkpoints(S));
 }
 export function nearestS(x, z) { let b = 1e9, r = 0; for (const p of trail) { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < b) { b = d; r = p.s; } } return r; }
 export const trailAt = s => trail[clamp(Math.round(s / 2), 0, trail.length - 1)];
@@ -257,9 +258,9 @@ function lakeLand(x, z) {
   const e = Math.max(Math.abs(x), -z); if (e > 245) h += ss(245, 330, e) * 40 * (.75 + noise(x / 60, z / 60) * .6) * (1 - .6 * ss(120, 220, z)); return h;
 }
 // draw the mountainside towards the trail and the side tracks, so the road is cut in and not stuck on
-function meet(land) {
+function meet(land, cut = 4600) {
   const G = 160, w = 2 * HALF / (G - 1), g = new Float32Array(G * G), pts = [trail, ...spurs].flatMap(l => l.filter((_, i) => i % 4 === 0)).map(p => [p.x, p.z, p.y - land(p.x, p.z)]);
-  for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const x = i * w - HALF, z = j * w - HALF; let a = 0, b = .12; for (const p of pts) { const d = (p[0] - x) ** 2 + (p[1] - z) ** 2; if (d > 4600) continue; const k = Math.exp(-d / 760); a += k * p[2]; b += k; } g[j * G + i] = a / b; } pullG = [G, w, g];
+  for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const x = i * w - HALF, z = j * w - HALF; let a = 0, b = .12; for (const p of pts) { const d = (p[0] - x) ** 2 + (p[1] - z) ** 2; if (d > cut) continue; const k = Math.exp(-d / 760); a += k * p[2]; b += k; } g[j * G + i] = a / b; } pullG = [G, w, g];
 }
 // ---------- the high range ----------
 // height of the mountainside at each step north; noise bends the contours, ridges and peaks stand on top
@@ -273,7 +274,7 @@ function rangeLand(x, z) {
 }
 
 // ---------- red mesa ----------
-export const posts = [], arches = []; // things to bump into that are not drawn as trees; stone arches
+export const posts = [], arches = [], falls = []; // things to bump into that are not drawn as trees; stone arches; waterfalls
 const on_ = (s, a, b, i, o) => ss(a - i, a, s) * (1 - ss(b, b + o, s));
 const BUTTES = [[-125, -165, 17, 58], [0, -118, 10, 44], [110, -150, 13, 52], [190, -145, 15, 62], [-180, -40, 18, 60], [70, -30, 11, 46], [172, -30, 16, 56], [-130, -50, 9, 36], [10, -236, 22, 66], [-252, -150, 22, 70], [252, -252, 24, 74], [-60, -262, 16, 48], [262, -50, 14, 50]];
 const stepped = (q, H) => H * (.26 * ss(-28, 0, q) + .42 * ss(0, 3.4, q) + .32 * ss(9, 12, q)); // rubble slope, cliff, bench, cliff
@@ -419,7 +420,9 @@ MAPS.fire = { name: 'Fire Mountain', hard: true, note: '2.2 km up a live volcano
     addLogs([[0, .28, .1], [7, .36, -.18], [15, .42, .2]]);
     plant(r, (x, z, h, c) => (.12 + .4 * c) * ss(205, 236, Math.hypot(x - FC[0], z - FC[1])) * (hot(x, z) || lakeE(x, z) < 6 ? 0 : 1)); for (const t of trees) t.s *= .72;
   } };
-export const FINDS_TOTAL = 26; // on all maps together
+export const FINDS_TOTAL = 51; // on all maps together
+// the swell: every fourth wave or so is a big one. The level is moved by the truck's own clock, so tests feel the same sea.
+let surge = 0; export function tide(t) { const a = t * .72, big = .62 + .38 * Math.sin(t * .19 + 1), k = cur.swell * big; WATER = cur.level + k * (.4 * Math.sin(a) + .1 * Math.sin(a * 2.7 + 1)); surge = k * 1.9 * Math.cos(a); }
 let xD = null, xY = null; // distance to the nearest side track and its height, only while a map is being made
 
 // ---------- arrays ----------
@@ -435,6 +438,9 @@ let tD = new Float32Array(N * N).fill(999), tS = new Float32Array(N * N);
 
 const chan = new MessageChannel(), q = []; chan.port1.onmessage = () => q.shift()?.();
 export const breathe = () => new Promise(r => { q.push(r); chan.port2.postMessage(0); });
+
+Object.assign(MAPS, wild({ noise, fbm, clamp, lerp, ss, rng, trail, spurs, soften, nearestS, trailAt, along: (...a) => along(...a), meet, pull, slopeAt: (...a) => slopeAt(...a), sample, rockAdder: r => rockAdder(r), plant, posts, arches, falls, rocks, trees, H, bio, bio2, light, tD, tS, id: (...a) => id(...a), B, HALF,
+  S: () => S, len: () => TRAIL_LEN, level: () => WATER, surge: () => surge, side: g => xD ? xD[g] : 999, flat() { pullG = null; } }));
 
 function valleyCell(x, z, sd, d, s, ty) {
       let h = valleyHeight(x, z);
@@ -461,7 +467,7 @@ function valleyCell(x, z, sd, d, s, ty) {
 }
 
 export async function generate(progress, name = 'valley') {
-  cur = MAPS[name]; MAP = name; WATER = cur.level; tD.fill(999); tS.fill(0); dug.fill(0); rockMask.fill(0); ctrl.fill(0); bio2.fill(0); rocks.length = trees.length = logs.length = posts.length = arches.length = 0; layTrail(cur.trail);
+  cur = MAPS[name]; MAP = name; WATER = cur.level; tD.fill(999); tS.fill(0); dug.fill(0); rockMask.fill(0); ctrl.fill(0); bio2.fill(0); rocks.length = trees.length = logs.length = posts.length = arches.length = falls.length = 0; surge = 0; layTrail(cur.trail);
   // signed distance to the trail
   for (let i = 0; i < trail.length - 1; i++) {
     const a = trail[i], b = trail[i + 1], dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz, l = Math.sqrt(l2);
@@ -486,7 +492,7 @@ export async function generate(progress, name = 'valley') {
   }
   progress(.6, 'Placing rocks and trees'); await breathe();
   cur.biomes(); await breathe();
-  cur.scatter(); finds.length = 0; if (cur.finds) finds.push(...cur.finds());
+  cur.scatter(); finds.length = 0; if (cur.finds) finds.push(...cur.finds(S));
   await breathe();
   normals(0, 0, N, N);
   progress(.7, 'Placing rocks and trees'); await breathe();
@@ -573,7 +579,7 @@ function lakeBiomes() {
   for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) {
     const x = (i + .5) / B * 2 * HALF - HALF, z = (j + .5) / B * 2 * HALF - HALF, k = (j * B + i) * 4, g = id(x, z), d = Math.min(Math.abs(tD[g]), xD[g]), main = Math.abs(tD[g]) <= xD[g], s = tS[g], n = noise(x / 5, z / 5), n2 = noise(x / 17, z / 17 + 30), slope = slopeAt(x, z) / 2, h = H[g];
     const beach = 1 - ss(8, 17, shoreR(x, z) + n * 4), in_ = (a, b) => main ? ss(a - 8, a, s) * (1 - ss(b, b + 10, s)) : 0, on = 1 - ss(2.2, 4.4, d + n * .9);
-    const mud = clamp(in_(S.bog, S.bogEnd) * (1 - ss(4.5, 9, d + n * 1.5)) * 1.1, 0, 1), snow0 = ss(104, 124, h + n2 * 12), icy = in_(S.shelf, S.shelfEnd) + in_(S.ridge, S.ridgeEnd), ice = snow0 * on * Math.max(clamp(icy, 0, 1) * ss(.06, .24, noise(x / 8 + 4, z / 8)), ss(.32, .46, noise(x / 11 + 20, z / 11)) * .9);
+    const mud = clamp(in_(S.bog, S.bogEnd) * (1 - ss(4.5, 9, d + n * 1.5)) * 1.1, 0, 1), snow0 = ss(104, 124, h + n2 * 12), icy = in_(S.shelf, S.shelfEnd) + in_(S.ridge, S.ridgeEnd), ice = snow0 * on * Math.max(clamp(icy, 0, 1) * ss(.06, .24, noise(x / 8 + 4, z / 8)), ss(.32, .46, noise(x / 11 + 20, z / 11)) * .9) * (s > S.ridge - 20 ? 1 - .62 * ss(.09, .12, slope) : 1);
     const snow = snow0 * lerp(1, .55 + .45 * ss(.02, .28, noise(x / 15, z / 15 + 50)), on) * (1 - ss(.8, 1.2, slope) * (1 - on)) * (1 - ice);
     const cliff = ss(.62, .95, slope + n * .08), stone = clamp(Math.max(cliff, beach * .9, ss(56, 96, h + n2 * 16) * .75 * (1 - on * .5), in_(S.stairs, S.stairs + 34) * (1 - ss(8, 16, d)), in_(S.slab, S.slabEnd) * (1 - ss(8, 16, d)), in_(S.plunge, S.plungeEnd) * .7 * (1 - ss(6, 14, d))), 0, 1) * (1 - mud) * (1 - snow0 * (1 - cliff));
     const free = (1 - mud) * (1 - snow0), tr = on * free * (1 - stone * .55), litter = ss(-.25, .35, n2 + .1) * (1 - tr) * free * (1 - stone) * (1 - ss(50, 80, h));

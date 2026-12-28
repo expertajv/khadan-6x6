@@ -9,7 +9,9 @@ const SEAMS = {
   six: { x: [.87, .925], y: 1.205, r: [R(.265, 1.215, .79, 2.17), R(-.63, .265, .79, 2.17), R(1.215, 2.9, .3, 1.378), R(-3.4, -.925, .3, 1.378), R(-1.66, -1.5, 1.21, 1.35)] },
   wagon: { x: [.87, .925], y: 1.205, r: [R(.265, 1.215, .79, 2.17), R(-.63, .265, .79, 2.17), R(1.215, 2.9, .3, 1.378), R(-3.4, -.9, .3, 1.378), R(-.86, -.7, 1.21, 1.35)] },
   hauler: { x: [1.15, 1.24], y: 1.9, r: [R(2.88, 4.14, 1.16, 2.9), R(2.12, 2.88, 1.16, 2.9), R(1, 5, .5, 1.1), R(0, 0, -9, -9), R(0, 0, -9, -9)] },
-  monster: { x: [.845, .91], y: 1.9, r: [R(-.82, 1.12, 1.46, 2.84), R(1.12, 3.4, .9, 2.065), R(-3.4, -.82, .9, 2.065), R(-1.08, -.92, 1.86, 2.0), R(0, 0, -9, -9)] }
+  monster: { x: [.845, .91], y: 1.9, r: [R(-.82, 1.12, 1.46, 2.84), R(1.12, 3.4, .9, 2.065), R(-3.4, -.82, .9, 2.065), R(-1.08, -.92, 1.86, 2.0), R(0, 0, -9, -9)] },
+  trail: { x: [.775, .85], y: 1.12, r: [R(-.6, .98, .7, 2.09), R(.98, 1.03, .2, 1.285), R(-2.4, -.6, .2, 1.285), R(-1.68, -1.54, 1.08, 1.22), R(0, 0, -9, -9)] },
+  titan: { x: [.98, 1.1], y: 9, r: [R(-.6, 1.52, 1.68, 3.28), R(1.52, 4.4, 1.2, 2.4), R(-4.4, -.6, 1.2, 2.4), R(0, 0, -9, -9), R(0, 0, -9, -9)] }
 };
 export const seamUniforms = key => { const s = SEAMS[key]; return { uSeam: { value: s.r.map(q => new THREE.Vector4(...q)) }, uSeamX: { value: new THREE.Vector3(s.x[0], s.x[1], s.y) } }; };
 export const SEAM_PARS = 'uniform vec4 uSeam[5];uniform vec3 uSeamX;';
@@ -75,16 +77,16 @@ export function details(kit) {
     return;
   }
   // monster: positions come from the body's own measurements
-  const { w, belt, nose, tail, ws, wt, roof, back, sill, sillR, AR } = kit.size, race = key === 'trophy', mon = key === 'monster', trail = key === 'trail', x = w + .04, F = veh.axles[0], B = veh.axles[1];
+  const { w, belt, nose, tail, ws, wt, roof, back, sill, sillR, AR } = kit.size, race = key === 'trophy', tit = key === 'titan', mon = key === 'monster' || tit, trail = key === 'trail', x = w + .04, F = veh.axles[0], B = veh.axles[1];
   both(e => {
-    if (!race) { hinge(e, x, belt - .12, ws - .06); hinge(e, x, sill + .17, ws - .06); } marker(e, x - .002, belt - .1, nose - .2); marker(e, x - .002, belt - .1, tail + .2); latch(e, x, belt - .035, nose - .42); box('black', .005, .06, .21, e * (x - .002), belt - .1, back + .3, .016); cyl('dash', .01, .01, .008, e * x, belt - .15, back + .24, 0, 0, PI / 2, 12);
+    if (!race) { hinge(e, x, belt - .12, ws - .06); hinge(e, x, sill + .17, ws - .06); } if (!trail) marker(e, x - .002, belt - .1, nose - .2); marker(e, x - .002, belt - .1, tail + .2); if (!trail) latch(e, x, belt - .035, nose - .42); box('black', .005, .06, .21, e * (x - .002), belt - .1, back + .3, .016); cyl('dash', .01, .01, .008, e * x, belt - .15, back + .24, 0, 0, PI / 2, 12);
     row('paint', [e * (x - .003), sill + .018, F - AR - .06], [e * (x - .003), sill + .018, B + AR + .06], 9, 'x', .006); row('paint', [e * (x - .003), belt - .035, tail + .06], [e * (x - .003), belt - .035, back - .06], 6, 'x', .006); guard(e, w - .1, belt - .17, tail - .046, .075, .19, -1);
     hose('black', [[e * .34, sill + .1, F - .3], [e * .46, sill + .05, F - .18], [e * .56, sill - .04, F]]); hose('black', [[e * .34, sill + .1, B + .3], [e * .46, sill + .05, B + .18], [e * .56, sill - .04, B]]);
-    box('black', .01, .005, nose - ws - .1, e * w * .7, belt + .055, (nose + ws) / 2, .001);
+    box('black', .01, .005, nose - ws - .1, e * (trail ? .5 : w * .7), belt + .055, (nose + ws) / 2, .001);
   });
   if (race) { both(e => { for (const [z, y] of [[1.0, 1.26], [.6, .8], [-.6, .8], [-.68, 1.26]]) { cyl('chrome', .015, .015, .008, e * x, y, z, 0, 0, PI / 2, 12); box('dash', .004, .003, .022, e * (x + .005), y, z, .001); } cyl('steel', .028, .028, .26, e * .62, 1.3, B + .12, -.3, 0, 0, 14); hose('black', [[e * .62, 1.2, B + .16], [e * .56, 1.3, B + .28], [e * .62, 1.38, B + .3]], .008); }); cyl('red', .05, .05, .34, -.2, .98, -.62, 0, 0, PI / 2, 16); box('yellow', .02, .07, .05, w * .5, belt + .06, ws + .08, .005); add('red', new THREE.TorusGeometry(.024, .005, 6, 16), w * .5 + .1, belt + .09, ws + .08, PI / 2); }
   else { wiper(1, w * .62, belt + .045, ws + .03, .44); wiper(-1, w * .22, belt + .045, ws + .03, .44); antenna(-(w - .1), belt + .03, ws + .14, mon ? .7 : .85); }
-  cap(1, x, trail ? 1.05 : race ? 1.17 : 1.93, trail ? -1.55 : race ? -2.11 : -1.0); if (!veh.plate || trail) plateF(sillR + .0, tail - .125, -1, .32, 9); hitch(sillR - .15, tail - .14); if (!race) { const y = kit.size.sillN - (mon ? .1 : .03); plateF(y + (mon ? .15 : -.0), nose + (mon ? .1 : .176), 1, .3, 9); }
+  cap(1, x, trail ? 1.15 : tit ? 2.2 : 1.93, trail ? -1.61 : tit ? -1.5 : -1.0); if (!veh.plate || trail) plateF(sillR + .0, tail - .125, -1, .32, 9); hitch(sillR - .15, tail - .14); if (!race) { const y = kit.size.sillN - (mon ? .1 : .03); plateF(y + (mon ? .15 : -.0), nose + (tit ? .14 : mon ? .1 : .176), 1, .3, 9); }
   both(e => { cyl('black', .01, .01, .018, e * w * .25, belt + .094, ws + .22, 0, 0, 0, 8); });
   wrap('gate', () => { both(e => { box('steel', .045, .03, .03, e * (w - .05), belt - .03, tail - .02, .005); cyl('steel', .013, .013, .08, e * w * .6, sillR + .02, tail - .02, 0, 0, PI / 2, 10); }); });
   wrap('hood', () => both(e => { box('steel', .045, .016, .08, e * w * .5, belt + .06, ws + .06, .004); if (race || mon) { cyl('chrome', .02, .02, .006, e * w * .62, belt + .058, nose - .22, 0, 0, 0, 14); box('chrome', .05, .005, .008, e * w * .62, belt + .064, nose - .22, .002); } }));
@@ -97,9 +99,9 @@ export function lamps(kit) {
   const { add, box, cyl, PI, both } = kit, L = (m, p, x, y, z, n = 32) => { const g = new THREE.LatheGeometry(p.map(q => new THREE.Vector2(...q)).reverse(), n); g.rotateX(PI / 2); return add(m, g, x, y, z); };
   kit.lamp = (x, y, z, r, cover = true) => {
     { const h = new THREE.CylinderGeometry(r * 1.1, r * 1.14, .072, 30, 1, true); h.rotateX(PI / 2); add('black', h, x, y, z + .03); } z += .064; // the housing stands proud of the panel
-    add('black', new THREE.TorusGeometry(r * 1.05, r * .1, 8, 36), x, y, z + .004); L('dash', [[.001, -.055], [r * .7, -.05], [r, .0]], x, y, z, 30); add('chrome', new THREE.TorusGeometry(r * .93, r * .035, 8, 36), x, y, z + .006); add('head', new THREE.TorusGeometry(r * .82, r * .04, 8, 36), x, y, z - .006);
+    add('black', new THREE.TorusGeometry(r * 1.05, r * .1, 8, 36), x, y, z + .004); L('dash', [[.001, -.055], [r * .7, -.05], [r, .0]], x, y, z, 30); add('chrome', new THREE.TorusGeometry(r * .93, r * .035, 8, 36), x, y, z + .006); add('halo', new THREE.TorusGeometry(r * .82, r * .045, 8, 36), x, y, z - .006);
     both(e => { const px = x, py = y + e * r * .33; L('chrome', [[r * .16, -.045], [r * .27, -.02], [r * .33, .004], [r * .35, .004]], px, py, z, 22); cyl('head', r * .15, r * .15, .01, px, py, z - .03, PI / 2, 0, 0, 16); const g = new THREE.SphereGeometry(r * .24, 16, 8, 0, 2 * PI, 0, 1.2); add('lens', g, px, py, z - .028, PI / 2); }); box('dash', r * 1.5, r * .06, .02, x, y, z - .005, .004); both(e => box('chrome', r * .22, r * .2, .012, x + e * r * .56, y, z - .012, .004));
     if (cover) { const g = new THREE.SphereGeometry(r, 26, 10, 0, PI * 2, 0, 1); g.scale(1, .3, 1); add('lens', g, x, y, z + .005, PI / 2); }
   };
-  kit.lampRect = (x, y, z, w, h) => { box('black', w * 1.18, h * 1.36, .03, x, y, z - .012, .02); box('dash', w, h, .012, x, y, z + .002, .008); for (const q of [-.27, .27]) { L('chrome', [[h * .16, -.004], [h * .3, .006], [h * .38, .018], [h * .41, .018]], x + q * w, y, z + .004, 22); cyl('head', h * .17, h * .17, .008, x + q * w, y, z + .012, PI / 2, 0, 0, 16); } box('head', w * .92, h * .06, .01, x, y - h * .43, z + .012, .003); add('lens', new THREE.PlaneGeometry(w * 1.04, h * 1.08), x, y, z + .026); };
+  kit.lampRect = (x, y, z, w, h) => { box('black', w * 1.18, h * 1.36, .03, x, y, z - .012, .02); box('dash', w, h, .012, x, y, z + .002, .008); for (const q of [-.27, .27]) { L('chrome', [[h * .16, -.004], [h * .3, .006], [h * .38, .018], [h * .41, .018]], x + q * w, y, z + .004, 22); cyl('head', h * .17, h * .17, .008, x + q * w, y, z + .012, PI / 2, 0, 0, 16); } box('halo', w * .92, h * .07, .01, x, y - h * .43, z + .012, .003); add('lens', new THREE.PlaneGeometry(w * 1.04, h * 1.08), x, y, z + .026); };
 }
