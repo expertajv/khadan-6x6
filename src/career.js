@@ -35,10 +35,19 @@ export const MISSIONS = [
   { id: 'r2', map: 'range', kind: 'haul', name: 'Quarry supplies', text: 'Drill parts for the crew at the east junction. The scree and the boulders will try to shake them loose.', from: 3, to: 6, pay: 290000, after: 6, fragile: 1.1, gold: 3.4 },
   { id: 'r3', map: 'range', kind: 'collect', name: 'Weather masts', text: 'Five masts between the lake and the first hairpin have stopped sending. Collect their recorders.', from: 0, to: 2, count: 5, pay: 330000, after: 8, gold: 3.6 },
   { id: 'r4', map: 'range', kind: 'rescue', name: 'Lost by the quarry', text: 'A wagon slid into the trees near the quarry junction. Winch it back to the trail.', from: 0, at: 2, s: 452, time: 'Overcast', pay: 340000, after: 9, stuck: { veh: 'wagon', paint: '#1f3a26' } },
-  { id: 'r5', map: 'range', kind: 'run', name: 'Roof of the range', text: 'From the lake to the highest point there is, against the clock.', from: -1, to: 12, pay: 600000, after: 13, gold: 3 }
+  { id: 'r5', map: 'range', kind: 'run', name: 'Roof of the range', text: 'From the lake to the highest point there is, against the clock.', from: -1, to: 12, pay: 600000, after: 13, gold: 3 },
+  { id: 'l1', map: 'lake', kind: 'run', name: 'The drowned shore', text: 'Follow the trail under the water and over the boulder beach to the giant steps.', from: -1, to: 3, pay: 320000, after: 6, gold: 3.4 },
+  { id: 'l2', map: 'lake', kind: 'haul', name: 'Island post', text: 'Down the plunge and over the sunken causeway with radio parts for the far shore. Deep water on both sides.', from: 4, to: 7, pay: 400000, after: 10, fragile: 1, gold: 2.8 },
+  { id: 'l3', map: 'lake', kind: 'run', name: 'Lake Crown', text: 'All of Black Lake in one run: shore, ledge, causeway, ice and the ridge.', from: -1, to: 12, pay: 800000, after: 17, gold: 2.8 },
+  { id: 'm1', map: 'mesa', kind: 'haul', name: 'Water for the tower camp', text: 'Climbers under the stone towers are out of water. Take the flooded slot canyon.', from: -1, to: 3, pay: 300000, after: 5, rear: { six: 'tanker', hauler: 'fuel' }, fragile: .8, gold: 3.6 },
+  { id: 'm2', map: 'mesa', kind: 'collect', name: 'Red sand survey', text: 'Five instruments stand in the red sand sea. Bring them in before the wind buries them.', from: 3, to: 4, count: 5, pay: 380000, after: 9, gold: 3.4 },
+  { id: 'm3', map: 'mesa', kind: 'run', name: 'Canyon Point', text: 'From the desert floor over the cliff road and the stone bridge to the lookout.', from: -1, to: 10, pay: 760000, after: 15, gold: 3.4 },
+  { id: 'h1', map: 'fire', kind: 'run', name: 'Lake of fire', text: 'Cross the lava lake at night. Six metres of rock, and nothing but fire on both sides.', from: -1, to: 2, time: 'Night', pay: 360000, after: 7, gold: 3.8 },
+  { id: 'h2', map: 'fire', kind: 'haul', name: 'Listening to the mountain', text: 'Carry earthquake sensors over the razor rock and up the lava steps. They do not like bumps.', from: 2, to: 5, pay: 420000, after: 11, fragile: 1.2, gold: 3.4 },
+  { id: 'h3', map: 'fire', kind: 'run', name: 'Fire Crown', text: 'The whole volcano, from the burnt forest to the crater rim, in the dark.', from: -1, to: 10, time: 'Night', pay: 900000, after: 19, gold: 3.4 }
 ];
 export const KINDS = { run: 'Timed run', haul: 'Delivery', collect: 'Search', rescue: 'Recovery', clean: 'Careful driving' };
-export const MEDALS = ['', 'Bronze', 'Silver', 'Gold'], MULT = [0, 1, 1.25, 1.5], REPEAT = .4;
+export const MEDALS = ['', 'Bronze', 'Silver', 'Gold'], MULT = [0, 1, 1.25, 1.5], REPEAT = .4, HARD_PAY = 1.5;
 
 export class Career {
   constructor(store) { this.store = store; this.load(store.get('career', null)); }
@@ -55,8 +64,8 @@ export class Career {
   look(b) { if (this.has(b.veh)) { this.fleet[b.veh] = this.paid(b); this.save(); } } // paint and other free choices are kept at once, unpaid parts are not
   find(id, pay) { if (this.found.has(id)) return 0; this.found.add(id); this.cash += pay; this.save(); return pay; }
   paid(b) { const o = { ...b }, d = defaults(b.veh); for (const k in PARTS) if (optsFor(k, b.veh).length && !this.has(b.veh, k, b[k])) o[k] = d[k]; return clean(o); } // the same truck without unpaid parts
-  reward(m, medal, cargo = 100) { const again = !!this.done[m.id]; return Math.round(m.pay * MULT[medal] * (.5 + .5 * cargo / 100) * (again ? REPEAT : 1) / 1000) * 1000; }
-  finish(m, medal, cargo) { const pay = this.reward(m, medal, cargo), before = this.count, was = MISSIONS.filter(q => this.open(q)); this.cash += pay; this.done[m.id] = Math.max(this.done[m.id] || 0, medal); this.save(); return { pay, first: this.count > before, opened: MISSIONS.filter(q => this.open(q) && !was.includes(q)) }; }
+  reward(m, medal, cargo = 100, hard = false) { const again = !!this.done[m.id]; return Math.round(m.pay * MULT[medal] * (.5 + .5 * cargo / 100) * (again ? REPEAT : 1) * (hard ? HARD_PAY : 1) / 1000) * 1000; }
+  finish(m, medal, cargo, hard) { const pay = this.reward(m, medal, cargo, hard), before = this.count, was = MISSIONS.filter(q => this.open(q)); this.cash += pay; this.done[m.id] = Math.max(this.done[m.id] || 0, medal); this.save(); return { pay, first: this.count > before, opened: MISSIONS.filter(q => this.open(q) && !was.includes(q)) }; }
 }
 
 // ---------- placing things on the map ----------

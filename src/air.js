@@ -59,7 +59,7 @@ vec4 p=viewMatrix*vec4(w,1.);gl_Position=projectionMatrix*p;float d=-p.z,near=sm
 if(uNight>.5){float b=pow(max(0.,sin(uTime*(.7+id*6.)+id*400.)),6.);c=vec4(vec3(1.5,2.6,.35)*b*3.5,b*near*step(id,.09)*step(h,3.2)*(.2+wood));gl_PointSize=clamp(46.*uPx/d,2.,14.);k=0.;}
 else if(k>.5){c=vec4(mix(vec3(.42,.2,.04),vec3(.3,.26,.06),fract(id*57.))*(.35+uSunCol*l.r*.8),near*wood);gl_PointSize=clamp(62.*uPx/d,2.,26.);}
 else{vec3 v=normalize(w-cameraPosition);float f=pow(max(dot(v,uSunDir),0.),4.);c=vec4(uSunCol*l.r*(.35+2.2*f),near*(.22+.6*f)*(.35+.65*wood));gl_PointSize=clamp(15.*uPx/d,1.2,5.);}
-if(c.a<.01)gl_Position=vec4(2.,2.,2.,1.);}`,
+if(uMapK>1.5&&(k>.5||uNight>.5))c.a=0.;if(c.a<.01)gl_Position=vec4(2.,2.,2.,1.);}`,
     fragmentShader: `varying vec4 c;varying float k,rot;void main(){vec2 p=(gl_PointCoord-.5)*2.;if(k>.5){float s=sin(rot),o=cos(rot);p=mat2(o,-s,s,o)*p;p.y*=1.6+1.2*sin(rot*1.7);p.x+=p.y*p.y*.3;if(dot(p,p)>.9)discard;gl_FragColor=vec4(c.rgb*(.7+.5*step(abs(p.y),.12)),min(1.,c.a*1.4));}else{float d=1.-dot(p,p);if(d<0.)discard;gl_FragColor=vec4(c.rgb,c.a*d*d);}}` });
   const p = new THREE.Points(g, m); p.frustumCulled = false; p.renderOrder = 6; p.time = t => { night.value = t === 'Night' ? 1 : 0; }; p.px = px; return p;
 }

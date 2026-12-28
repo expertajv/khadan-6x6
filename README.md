@@ -8,8 +8,9 @@ It needs a desktop browser with WebGL 2 (Chrome, Edge, Brave, Safari or Firefox)
 
 ## What's in it
 - **Three vehicles:** 6x6 pickup, 8x8 hauler and monster truck, each with its own parts, cabin and records
-- **Three maps:** The Valley (forest, deep mud, boulders, ledges), The Frontier (river, dunes, rock stairs, snow and ice) and The High Range (a 2.5 km mountain climb with a lake ford, bog, boulder chute, shelf roads and a snow ridge, plus three side tracks and ten hidden cairns)
-- **Career:** 19 missions with medals, money and parts to buy, or free drive with everything unlocked
+- **Six maps:** The Valley (forest, deep mud, boulders, ledges), The Frontier (river, dunes, rock stairs, snow and ice), The High Range (a 2.5 km mountain climb with a lake ford, bog, boulder chute, shelf roads and a snow ridge, plus three side tracks and ten hidden cairns), and three hard trails: Black Lake (a mountain lake with a drowned shore, cliff ledge and sunken causeway), Red Mesa (slot canyon, red dunes, cliff road and a stone bridge) and Fire Mountain (a live volcano with lava to stay out of)
+- **Hard mode:** less grip, softer ground, harder crashes, three recoveries, one repair and no direction arrow, on every map, with its own records and 1.5 times the pay
+- **Career:** 28 missions with medals, money and parts to buy, or free drive with everything unlocked
 - **Garage:** bodies, tyres, engines, suspension, paint, styling, cabin and driver
 - **Light and particles:** sun shafts through trees and dust, headlight beams, mud, sand, spray, leaves and fireflies
 - **Saving:** trucks, career, records and the drive in progress are kept in the browser, and a progress code moves them to another one

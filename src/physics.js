@@ -1,6 +1,6 @@
 // Truck simulation. Model space: +Z forward, +X left, +Y up, y = 0 at the ground under a parked truck.
 // Each wheel has its own hub mass, spring, damper, tyre spring and spin; no physics library.
-import { P, H, sample, isRock, bioAt, bio2At, clamp, lerp, ss, carve, track, treesNear, dug, N, CELL, HALF, waterLevel, flowAt, trees, rocks } from './terrain.js';
+import { P, H, sample, isRock, bioAt, bio2At, clamp, lerp, ss, carve, track, treesNear, dug, N, CELL, HALF, waterLevel, flowAt, trees, rocks, MAP } from './terrain.js';
 import { derive, DEFAULT } from './build.js';
 const GEARS = [4.7, 2.85, 1.85, 1.32, 1, .76], REV = -4.3, FINAL = 3.75, LOW = 2.9;
 // the manual box has no torque converter to multiply its pull, so its low gears are shorter
@@ -13,7 +13,7 @@ export class Truck {
     this.R = .5; this.lift = 0; this.grip = 1;
     this.p = [0, 0, 0]; this.q = [0, 0, 0, 1]; this.v = [0, 0, 0]; this.w = [0, 0, 0]; this.m = new Float64Array(9);
     this.pressure = 1.8; this.low = false; this.lock = []; this.winch = null; this.wind = 0; this.center = true; this.assist = true;
-    this.rpm = 750; this.gear = 1; this.shiftT = 0; this.steer = 0; this.load = 0; this.impact = 0; this.scrape = 0; this.scrapeAt = null; this.speed = 0; this.flood = 0; this.ext = []; this.towed = false; this.other = null; this.health = 1; this.boost = 0; this.btemp = 20; this.bheat = 0; this.etemp = 88; this.abs = false; this.twist = 0; this.airT = 0; this.vair = 0; this.landed = 0; this.hits = []; this.hcd = []; this.clock = 0; this.calm = .6;
+    this.rpm = 750; this.gear = 1; this.shiftT = 0; this.steer = 0; this.load = 0; this.impact = 0; this.scrape = 0; this.scrapeAt = null; this.speed = 0; this.flood = 0; this.burn = 0; this.ext = []; this.towed = false; this.other = null; this.health = 1; this.boost = 0; this.btemp = 20; this.bheat = 0; this.etemp = 88; this.abs = false; this.twist = 0; this.airT = 0; this.vair = 0; this.landed = 0; this.hits = []; this.hcd = []; this.clock = 0; this.calm = .6;
     this.hold = 0; this.lk = 0; this.sway = 0; this.hsa = 0; this.hdc = false; this.hdcOn = false; // auto: seconds left in a gear chosen by hand, converter lock-up, anti-roll bar released, hill start and hill descent
     this.box = 'auto'; this.clutch = 0; this.pedal = 0; this.bite = 0; this.ct = 0; this.stalled = false; // box: auto, manual (clutch works itself) or clutch
     this.input = { throttle: 0, brake: 0, steer: 0, hand: false }; this.reverse = false;
@@ -31,7 +31,7 @@ export class Truck {
   place(x, z, yaw) {
     let y = -1e9; for (const w of this.wheels) { const c = Math.cos(yaw), s = Math.sin(yaw); y = Math.max(y, sample(P, x + c * w.x + s * w.z, z - s * w.x + c * w.z)); }
     this.q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]; this.rot(); const m = this.m, c = this.com;
-    this.p = [x + m[2] * c[2], y + c[1] + this.lift + this.R - this.veh.R0 + .12, z + m[8] * c[2]]; this.v = [0, 0, 0]; this.w = [0, 0, 0]; this.flood = 0; this.winch = null; this.reverse = false; this.gear = this.box === 'clutch' ? 0 : 1; this.stalled = false; this.rpm = Math.max(this.rpm, 750); this.bite = this.ct = this.shiftT = this.hold = this.lk = 0; this.airT = this.landed = this.twist = 0; this.hits.length = 0; this.calm = this.clock + .6;
+    this.p = [x + m[2] * c[2], y + c[1] + this.lift + this.R - this.veh.R0 + .12, z + m[8] * c[2]]; this.v = [0, 0, 0]; this.w = [0, 0, 0]; this.flood = 0; this.burn = 0; this.winch = null; this.reverse = false; this.gear = this.box === 'clutch' ? 0 : 1; this.stalled = false; this.rpm = Math.max(this.rpm, 750); this.bite = this.ct = this.shiftT = this.hold = this.lk = 0; this.airT = this.landed = this.twist = 0; this.hits.length = 0; this.calm = this.clock + .6;
     for (const w of this.wheels) { w.q = this.veh.R0 - .05 - this.lift; w.dq = w.w = w.dl = w.ds = 0; }
   }
   pose(q, steer) { // stand still on a flat floor at the origin, for the garage
@@ -99,7 +99,7 @@ export class Truck {
     this.rpm = this.stalled ? 0 : clamp(this.rpm + (eng - pump) / .42 * h * 9.549, this.flood > 1 || foot ? 0 : 500, 5700); this.load = lerp(this.load, thr, Math.min(1, h * 10));
     this.boost += (thr * clamp((this.rpm - 900) / 1700, 0, 1) - this.boost) * Math.min(1, h * (thr > this.boost ? 1.9 : 5)); this.twist += (turb * ratio / tr * es * (this.towed ? 0 : 1) - this.twist) * Math.min(1, h * 9);
     // heat: hard pulling at walking pace warms the engine, and riding the brakes down a hill cooks them
-    { const sp = Math.abs(fwd), wet = this.wheels.some(w => w.water > .15) ? 1 : 0, leak = this.health < .7 ? 1 + (.7 - this.health) * 2 : 1; this.etemp += h * ((thr * clamp(this.rpm / 3200, .3, 1.3)) * 1.15 * leak - (this.etemp - 78) * (.0165 + .0022 * sp + wet * .03)); this.btemp += h * (this.bheat / (this.mass * 1.6) - (this.btemp - 20) * (.016 + .0022 * sp + wet * .25)); }
+    { const sp = Math.abs(fwd), wet = this.wheels.some(w => w.water > .15) ? 1 : 0, leak = this.health < .7 ? 1 + (.7 - this.health) * 2 : 1; this.etemp += h * ((thr * clamp(this.rpm / 3200, .3, 1.3)) * 1.15 * leak * (this.hard ? 1.15 : 1) - (this.etemp - 78) * (.0165 + .0022 * sp + wet * .03)); this.btemp += h * (this.bheat / (this.mass * 1.6) - (this.btemp - 20) * (.016 + .0022 * sp + wet * .25)); }
     const T = (this.towed ? 0 : 1) * turb * ratio * (this.low ? .8 : .56) * es / n, wh = this.wheels, iw = 20 * (this.R / .5) ** 3 * sc, inertia = iw + .42 * es * ratio * ratio / (3 * n), bk = sc * this.R / .5;
     const fade = 1 - .4 * ss(330, 620, this.btemp); let bt = brk * 8200 * bk * this.brk * fade; this.bheat = 0; this.abs = false; if (!this.towed && thr < .04 && brk < .04 && Math.abs(fwd) < .45 && (!foot || !this.gear || this.pedal > .5)) bt = 6500 * bk;
     // hill start: hold the brakes for a moment while the engine takes up the load. Hill descent: walk down without touching a pedal
@@ -135,10 +135,10 @@ export class Truck {
       const hx = p[0] + m[0] * lx + m[1] * ly + m[2] * lz, hy = p[1] + m[3] * lx + m[4] * ly + m[5] * lz, hz = p[2] + m[6] * lx + m[7] * ly + m[8] * lz;
       w.hx = hx; w.hy = hy; w.hz = hz;
       const fx = m[0] * sn + m[2] * cs, fy = m[3] * sn + m[5] * cs, fz = m[6] * sn + m[8] * cs, sx = m[0] * cs - m[2] * sn, sy = m[3] * cs - m[5] * sn, sz = m[6] * cs - m[8] * sn;
-      w.mud = bioAt(hx, hz, 2); w.sand = bio2At(hx, hz, 0); w.snow = bio2At(hx, hz, 1); w.ice = bio2At(hx, hz, 2); const di = clamp(Math.round((hz + HALF) / CELL), 0, N - 1) * N + clamp(Math.round((hx + HALF) / CELL), 0, N - 1), dig = clamp(dug[di] / 430, 0, 1);
+      w.mud = bioAt(hx, hz, 2); w.sand = bio2At(hx, hz, 0); w.snow = bio2At(hx, hz, 1); w.ice = bio2At(hx, hz, 2); if (MAP === 'fire') { w.lava = w.ice > .62 && w.hit ? 1 : 0; w.ice = 0; if (w.lava) this.burn += h * (this.hard ? .24 : .16); } const di = clamp(Math.round((hz + HALF) / CELL), 0, N - 1) * N + clamp(Math.round((hx + HALF) / CELL), 0, N - 1), dig = clamp(dug[di] / 430, 0, 1);
       const nl = Math.min(w.N, 23000) / 11500, deep = clamp((w.snow - .3) / .7, 0, 1), big = (.5 / this.R) ** 1.6, fresh = (1 - dig) ** 1.4;
       // how far the tyre sinks: air pressure, load, tyre size, how packed the ground already is, and on sand and snow, speed
-      const soft = w.rock ? 0 : (w.mud * (.05 + .1 * nl) * (1 - .45 * pf) + (w.sand * (.018 + .06 * nl) * (1 - .62 * pf) + deep * (.05 + .13 * nl) * (1 - .4 * pf)) * (1 - .45 * ss(3, 11, spd))) * fresh * big; w.soft += (soft - w.soft) * Math.min(1, h * 12);
+      const soft = w.rock ? 0 : (w.mud * (.05 + .1 * nl) * (1 - .45 * pf) + (w.sand * (.018 + .06 * nl) * (1 - .62 * pf) + deep * (.05 + .13 * nl) * (1 - .4 * pf)) * (1 - .45 * ss(3, 11, spd))) * fresh * big * (this.hard ? 1.3 : 1); w.soft += (soft - w.soft) * Math.min(1, h * 12);
       let D = 0, W = 0, cx = 0, cy = 0, cz = 0, nx = 0, ny = 0, nz = 0;
       if (hy - R * 1.7 < sample(P, hx, hz) + 3) for (const [S, C] of ANG) for (const o0 of WID) { const o = o0 * ww;
         const x = hx + (fx * S - ux * C) * R + sx * o, y = hy + (fy * S - uy * C) * R + sy * o, z = hz + (fz * S - uz * C) * R + sz * o, dh = sample(P, x, z) - w.soft - y;
@@ -160,7 +160,7 @@ export class Truck {
         let mu = w.rock ? (1.08 + .16 * pf) * ty3.rock : lerp(lerp(.92, .76, grass) * ty3.dirt, .33 * (1 + .85 * pf) * ty3.mud * ww, w.mud) + .05 * pf; 
         if (!w.rock) { const sd = w.sand * (1 - w.mud); mu = lerp(mu, (.58 + .16 * pf) * ty3.sand, sd); mu = lerp(mu, (.43 + .08 * pf) * ty3.snow, Math.min(1, w.snow * 1.5)); mu = lerp(mu, .13 * ty3.ice, w.ice); }
         // rubber: grip per kilo falls as load rises, and fades once the tyre is spinning or sliding
-        mu *= (w.off ? .55 : w.flat ? .72 : 1) * this.grip * clamp(1.1 - .1 * Fn / Nref, .78, 1.1) * (1 - .16 * ss(1.2, 6, Math.abs(sl)));
+        mu *= (w.off ? .55 : w.flat ? .72 : 1) * this.grip * (this.hard ? .9 : 1) * clamp(1.1 - .1 * Fn / Nref, .78, 1.1) * (1 - .16 * ss(1.2, 6, Math.abs(sl)));
         const roll = Math.max(Math.abs(w.w * R), Math.abs(vl)) / .42, kb = 190000 * sc, cb = 2400 * sc;
         w.dl += (sl - roll * w.dl) * h; w.ds += (vs - roll * w.ds) * h;
         let Fl = -(kb * w.dl + cb * sl), Fs = -(kb * w.ds + cb * vs); const lim = mu * Fn, mag = Math.hypot(Fl, Fs);
@@ -177,7 +177,7 @@ export class Truck {
       const o = this.wheels[w.a * 2 + (w.side > 0 ? 1 : 0)]; Fs += (w.q - o.q) * V0.link * sc * (w.a ? 1 : 1.6 - .95 * this.sway); Fs = clamp(Fs, -45000 * sc, 140000 * sc);
       const rk = this.twist * .5 / n2 / V0.track * w.side; w.dq += (up - Fs - rk - mh * G * uy) / mh * h; w.q += w.dq * h; if (w.q > qb + .1) { w.q = qb + .1; w.dq = Math.min(0, w.dq); } if (w.q < R0 - .38 - this.lift) { w.q = R0 - .38 - this.lift; w.dq = Math.max(0, w.dq); }
       this.force(ux * (Fs + rk), uy * (Fs + rk), uz * (Fs + rk), hx, hy, hz);
-      const wl = waterLevel(hx, hz); w.water = clamp(wl - (hy - R), 0, 2 * R + .4); if (w.water > 0) { const V = this.velAt(hx, hy, hz), fl = flowAt(hx, hz); if (fl) { V[0] -= fl[0]; V[2] -= fl[1]; } const k = 260 * w.water * Math.sqrt(sc), q = k * (1 + Math.hypot(V[0], V[2]) * .5); this.force(-V[0] * q, w.water * 900 * ww * ww - V[1] * k, -V[2] * q, hx, hy, hz); }
+      const wl = waterLevel(hx, hz); w.water = clamp(wl - (hy - R), 0, 2 * R + .4); if (w.water > 0) { const V = this.velAt(hx, hy, hz), fl = flowAt(hx, hz); if (fl) { const k = this.hard ? 1.3 : 1; V[0] -= fl[0] * k; V[2] -= fl[1] * k; } const k = 260 * w.water * Math.sqrt(sc), q = k * (1 + Math.hypot(V[0], V[2]) * .5); this.force(-V[0] * q, w.water * 900 * ww * ww - V[1] * k, -V[2] * q, hx, hy, hz); }
     }
     // coming down after a jump: how hard, for the camera, the sound and the dust
     { let on = 0; for (const w of this.wheels) on += w.hit; if (!on) { this.airT += h; this.vair = v[1]; } else if (on > n2 / 3) { if (this.airT > .12 && this.calm < this.clock) this.landed = Math.max(this.landed, -this.vair * Math.min(1, this.airT * 3)); this.airT = 0; } }
@@ -185,7 +185,7 @@ export class Truck {
     for (const w of this.wheels) w.ang += w.w * h;
     // water against the body: the current shoves, and a closed body starts to float
     { const [W, L, fill] = V0.wade; this.afloat = 0; for (const e of [-.33, .33]) { const b = this.toWorld(0, R0 + .08, e * L), wl = waterLevel(b[0], b[2]), sub = clamp(wl - b[1], 0, 1.3); if (sub <= 0) continue; this.afloat = Math.max(this.afloat, sub);
-        const V = this.velAt(...b), fl = flowAt(b[0], b[2]); if (fl) { V[0] -= fl[0]; V[2] -= fl[1]; } const vs = V[0] * m[0] + V[2] * m[6], vf = V[0] * m[2] + V[2] * m[8], a = 500 * sub, Fs = -a * L * .5 * 1.05 * vs * Math.abs(vs), Ff = -a * W * .55 * vf * Math.abs(vf);
+        const V = this.velAt(...b), fl = flowAt(b[0], b[2]); if (fl) { const k = this.hard ? 1.3 : 1; V[0] -= fl[0] * k; V[2] -= fl[1] * k; } const vs = V[0] * m[0] + V[2] * m[6], vf = V[0] * m[2] + V[2] * m[8], a = 500 * sub, Fs = -a * L * .5 * 1.05 * vs * Math.abs(vs), Ff = -a * W * .55 * vf * Math.abs(vf);
         this.force(m[0] * Fs + m[2] * Ff, 9810 * W * L * .5 * sub * fill - V[1] * 2500 * sub * sc, m[6] * Fs + m[8] * Ff, ...b); } }
     // winch: a rope from the nose to an anchor, reeling in until it stalls
     for (const e of this.ext) this.force(...e);
@@ -212,6 +212,7 @@ export class Truck {
     const air = .9 * spd * Math.sqrt(bs) + .3 * box[0] * 3.2 * spd; this.F[0] -= v[0] * air; this.F[1] -= v[1] * air; this.F[2] -= v[2] * air;
     // world edge
     for (const a of [0, 2]) { const e = Math.abs(p[a]) - (HALF - 14); if (e > 0) this.F[a] -= Math.sign(p[a]) * e * 60000 * bs + v[a] * 4000 * bs; }
+    if (this.burn > 0) { this.burn = Math.max(0, this.burn - h * .05); this.etemp = Math.max(this.etemp, 90 + this.burn * 45); if (this.burn > 1) { this.burn = 1.2; this.flood = 2; } }
     // engine drowns if the intake stays under water
     const s = this.toWorld(V0.snork[0], this.intake, V0.snork[1]); if (waterLevel(s[0], s[2]) > s[1]) this.flood += h; else if (this.flood < 1) this.flood = 0;
     // integrate

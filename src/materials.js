@@ -30,7 +30,7 @@ export function makeWorldTextures() {
   U.uH.value = data(H, N, { f: THREE.RedFormat, t: THREE.FloatType, min: THREE.NearestFilter, mag: THREE.NearestFilter });
   U.uC.value = data(ctrl, N); U.uB.value = data(bio, B); U.uS.value = data(bio2, B); refreshWorld(); U.uL.value = data(light, B);
 }
-export function refreshWorld() { for (const k of ['uH', 'uC', 'uB', 'uS', 'uL']) if (U[k].value) U[k].value.needsUpdate = true; U.uWater.value = WATER; U.uMapK.value = MAP === 'frontier' ? 1 : MAP === 'range' ? -1 : 0; dirty.x0 = dirty.z0 = N; dirty.x1 = dirty.z1 = 0; }
+export function refreshWorld() { for (const k of ['uH', 'uC', 'uB', 'uS', 'uL']) if (U[k].value) U[k].value.needsUpdate = true; U.uWater.value = WATER; U.uMapK.value = MAP === 'frontier' ? 1 : MAP === 'range' || MAP === 'lake' ? -1 : MAP === 'mesa' ? 2 : MAP === 'fire' ? 3 : 0; dirty.x0 = dirty.z0 = N; dirty.x1 = dirty.z1 = 0; }
 export const LAYERS = ['forrest_ground_01', 'forest_leaves_03', 'rocky_trail_02', 'brown_mud_03', 'rock_face_03', 'rocky_trail', 'aerial_beach_01', 'snow_02', 'river_small_rocks'];
 async function image(url) { const i = new Image(); i.src = url; await i.decode(); return i; }
 export async function loadTextures(progress, size) {
@@ -85,7 +85,7 @@ export function patch(mat, p = {}) {
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${p.fClear || ''}`)
       .replace('#include <lights_fragment_begin>', LIGHTS).replace('#include <lights_fragment_maps>', MAPS_)
       .replace('#include <aomap_fragment>', `{float ao_=lm_.g;${p.fAO || ''}reflectedLight.indirectDiffuse*=ao_;reflectedLight.indirectSpecular*=ao_*ao_;}`)
-      .replace('#include <opaque_fragment>', `${p.fEnd || ''}\n#include <opaque_fragment>`)
+      .replace('#include <opaque_fragment>', `${p.fEnd || ''}\nif(uMapK>2.5)outgoingLight+=diffuseColor.rgb*vec3(3.4,.72,.12)*lm_.a*lm_.a*(1.-uIn);\n#include <opaque_fragment>`)
       .replace('#include <fog_fragment>', `gl_FragColor.rgb=haze(gl_FragColor.rgb,vWP);if(any(isnan(gl_FragColor))||any(isinf(gl_FragColor)))gl_FragColor=vec4(uFogC*.3,1.);`);
   };
   return mat;

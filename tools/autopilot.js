@@ -4,7 +4,7 @@ import * as THREE from 'npm:three@0.170.0'; import { rockGeos, rockMatrix, logMa
 import { mechanics } from '../src/damage.js'; import { PRESETS, clean, derive } from '../src/build.js';
 const [map = 'valley', who = 'six'] = Deno.args, [s0 = 6, secs = 60, pr = 1.2, stock = 0, speed = 4.2, quiet = 0] = Deno.args.slice(2).map(Number), box = Deno.env.get('BOX') || 'auto'; let clutchT = 0, shiftWait = 0, want = 0, stalls = 0, shifts = 0; // BOX=manual or BOX=clutch drives with the manual gearbox
 await T.generate(() => {}, map); T.indexTrees(); const g = rockGeos(); T.rocks.forEach(r => T.stamp(g[r.v].attributes.position, g[r.v].index, rockMatrix(r), 1)); T.logs.forEach(l => { const G = logGeo(l); T.stamp(G.attributes.position, G.index, logMatrix(l), 2); });
-const t = new Truck(); t.box = box; const a = T.trailAt(s0); t.apply(derive(clean(PRESETS[who] || { veh: who }))); t.pressure = pr; t.low = !stock; t.lock = t.lock.map((_, i) => !stock && i > 0); t.place(a.x, a.z, Math.atan2(a.tx, a.tz));
+const t = new Truck(); t.box = box; t.hard = !!Deno.env.get('HARD'); const a = T.trailAt(s0); t.apply(derive(clean(PRESETS[who] || { veh: who }))); t.pressure = pr; t.low = !stock; t.lock = t.lock.map((_, i) => !stock && i > 0); t.place(a.x, a.z, Math.atan2(a.tx, a.tz));
 let hits = [], dents = 0, wh = 0, ev = [], stuck = 0, best = s0, wallT = performance.now(), maxImp = 0, maxRoll = 0, w = 0, winched = [], res = 'time up', f, back = 0;
 for (f = 0; f < secs * 60; f++) {
   const pos = t.toWorld(0, 1, 0), s = T.nearestS(pos[0], pos[2]), tg = T.trailAt(s + 7), dx = tg.x - pos[0], dz = tg.z - pos[2], m = t.m, e = Math.atan2(m[0] * dx + m[6] * dz, m[2] * dx + m[8] * dz);

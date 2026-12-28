@@ -77,7 +77,7 @@ export class Damage {
   *meshes(all) { for (const m of this.model.shell) yield m; for (const k in this.model.slots) if (all || this.model.slots[k].visible) for (const m of this.model.slots[k].children) if (m.geometry) yield m; }
   world(x, y, z) { return this.truck.toWorld(x, y, z); }
   hit(h) {
-    const t = this.truck, V = t.veh, full = this.level === 'Full';
+    const t = this.truck, V = t.veh, full = this.level === 'Full'; if (t.hard) h.v *= 1.25;
     if (h.wheel != null) { const r = full && mechanics(t, h), w = t.wheels[h.wheel]; if (!r) return; this.jolt = 1; if (r === 'off') this.dropWheel(h.wheel, h.v); else if (r === 'flat') { this.say('Tyre burst'); this.sound.pop?.(); for (let i = 0; i < 14; i++) this.fx.emit(w.hx, w.hy - .2, w.hz, (Math.random() - .5) * 5, Math.random() * 3, (Math.random() - .5) * 5, .03 + Math.random() * .05, 0, 1.6, .03, .03, .03, 1, 9.8, .3); } else this.say('Wheel bent. The steering will pull'); this.total = Math.min(100, this.total + (r === 'bent' ? 4 : 9)); return; }
     const e = h.v - 2.4; if (e <= 0) return; const p = h.p, n = h.n, big = Math.min(1, e / 6), soft = h.belly ? .3 : 1;
     const L = Math.hypot(...n) || 1, H = { x: p[0], y: p[1], z: p[2], d: n.map(q => q / L), r: (h.post ? .55 : .42) + .42 * big, sy: h.post ? .42 : 1, D: Math.min(h.post ? .4 : .33, .035 + e * .055) * soft, mark: Math.min(.72, .2 + e * .09) * soft, seed: Math.random() * 9, safe: [-.42 + V.cab[0], 1.5 + V.cab[1], .6 + V.cab[2]] };

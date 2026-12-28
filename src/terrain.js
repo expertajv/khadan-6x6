@@ -83,7 +83,7 @@ const riverDist = (x, z) => Math.abs(z - rz(x)) / Math.sqrt(1 + rzd(x) ** 2);
 const duneZone = (x, z) => ss(34, 62, x + noise(z / 22, 4) * 10) * ss(-66, -44, z + noise(x / 25, 2) * 6) * (1 - ss(84, 108, z + noise(x / 25, 6) * 8));
 const snowZone = (x, z) => ss(98, 126, z + noise(x / 30, z / 30 + 9) * 12);
 const POND = [-100, 172], pondDist = (x, z) => Math.hypot(x - POND[0], z - POND[1]) + noise(x / 13, z / 13) * 4;
-const RW = 4; let pondY = null;
+const LW = 20, RW = 4; let pondY = null;
 function dunes(x, z) { // long windward slopes, steep slip faces
   const u = (x * .9 + z * .42) / 46 + noise(x / 90, z / 60) * .55 + noise(x / 28, z / 28) * .07, f = u - Math.floor(u), a = 11 * (1 - .45 * ss(35, 62, z)) * (.72 + noise(x / 70 + 8, z / 70) * .5);
   return (f < .7 ? ss(0, .7, f) * .55 + f / .7 * .45 : 1 - ss(.7, 1, f)) * a + noise(x / 16, z / 16) * .35;
@@ -162,8 +162,7 @@ export const MAPS = {
       const low = (y, g) => { for (let i = 1; i < y.length; i++) y[i] = Math.min(y[i], y[i - 1] + g * 2); for (let i = y.length - 2; i >= 0; i--) y[i] = Math.min(y[i], y[i + 1] + g * 2); return y; };
       const y0 = cap(soften(trail.map(p => rangeLand(p.x, p.z)), 8, 2), .24), y = soften(low(trail.map((p, i) => lerp(6 - .78 + noise(p.x / 9, 3) * .1, y0[i], ss(24, 44, Math.hypot(p.x + 105, p.z + 205)))), .22), 2, 1); trail.forEach((p, i) => p.y = y[i]);
       for (const sp of spurs) { const at = trail.reduce((a, p) => Math.hypot(p.x - sp[0].x, p.z - sp[0].z) < Math.hypot(a.x - sp[0].x, a.z - sp[0].z) ? p : a), q = cap(soften(sp.map(p => rangeLand(p.x, p.z)), 5, 2), .3, at.y); sp.forEach((p, i) => p.y = q[i]); }
-      const G = 160, w = 2 * HALF / (G - 1), g = new Float32Array(G * G), pts = [trail, ...spurs].flatMap(l => l.filter((_, i) => i % 4 === 0)).map(p => [p.x, p.z, p.y - rangeLand(p.x, p.z)]);
-      for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const x = i * w - HALF, z = j * w - HALF; let a = 0, b = .12; for (const p of pts) { const d = (p[0] - x) ** 2 + (p[1] - z) ** 2; if (d > 4600) continue; const k = Math.exp(-d / 760); a += k * p[2]; b += k; } g[j * G + i] = a / b; } pullG = [G, w, g]; },
+      meet(rangeLand); },
     features: () => ({ ford: nearestS(-125, -190), bog: nearestS(-10, -210), bogEnd: nearestS(38, -192), stairs: nearestS(52, -121), scree: nearestS(-165, -114), chute: nearestS(-120, -39), wash: nearestS(70, 37), shelf: nearestS(-40, 122), shelfEnd: nearestS(100, 123), ridge: nearestS(85, 201), ridgeEnd: nearestS(-55, 203), logs: nearestS(-222, -226) }),
     checkpoints: () => [
       { s: S.ford - 18, name: 'Lake ford', tip: 'Stay on the shallow bar. Snorkel or not, keep the wave ahead of the nose.' },
@@ -198,8 +197,70 @@ export const MAPS = {
       }
       return h;
     },
-    biomes: () => rangeBiomes(), scatter: () => rangeScatter() }
+    biomes: () => rangeBiomes(), scatter: () => rangeScatter() },
+  lake: { name: 'Black Lake', hard: true, note: '2.3 km around, through and above a deep mountain lake: a drowned shore, a cliff ledge, a plunge back to the water, a sunken causeway and an icy traverse. The toughest place to drive, and the best with Hard mode on.', level: LW, plane: [5, -15, 300, 216], tint: [.006, .04, .052], clear: 1.7, air: [.8, .95, 1.08], haze: .34, wet: (x, z) => shoreR(x, z) < 14,
+    trail: [[-242, -240], [-205, -210], [-160, -195], [-122, -158], [-92, -112], [-60, -76], [-22, -86], [16, -88], [50, -81], [86, -80], [124, -74], [160, -98], [202, -122], [240, -96], [232, -50], [202, -18], [180, 16], [170, 56], [184, 96], [164, 126], [132, 102], [106, 70], [84, 42],
+      [58, 20], [30, 0], [8, -12], [-22, -20], [-58, -22], [-96, -10], [-132, -2], [-166, -12], [-200, -32], [-238, -18], [-248, 24], [-214, 50], [-174, 48], [-146, 72], [-172, 104], [-222, 112], [-246, 150], [-212, 182], [-166, 168], [-124, 150], [-84, 126], [-38, 118], [12, 122], [62, 134], [106, 164], [108, 206], [62, 224], [12, 206], [-40, 212], [-92, 238]],
+    spurs: [[[184, 96], [216, 106], [244, 138], [240, 184], [206, 212]], [[-166, -12], [-182, -62], [-222, -88], [-246, -132], [-214, -164]]],
+    zone: (x, z) => [ss(104, 124, sample(H, x, z)), 0, 0], base: (x, z) => lakeLand(x, z) + pull(x, z),
+    profile() {
+      pullG = null; const wade = nearestS(58, 20), raw = trail.map(p => { const q = shoreR(p.x, p.z), h = lakeLand(p.x, p.z); return lerp(Math.max(LW - .74 + noise(p.x / 9, p.z / 9) * .12, h), h, ss(1, 11, q)); }), soft = soften(raw, 7, 2), y = raw.map((h, i) => lerp(h, soft[i], ss(4, 16, shoreR(trail[i].x, trail[i].z))));
+      const g = trail.map(p => p.x > 78 && p.z > 34 && p.z < 132 && p.s < wade ? .47 : p.z > 100 ? .25 : .3); for (let i = 1; i < y.length; i++) y[i] = Math.min(y[i], y[i - 1] + g[i] * 2); for (let i = y.length - 2; i >= 0; i--) y[i] = Math.min(y[i], y[i + 1] + g[i] * 2); const o = soften(y, 2, 1); trail.forEach((p, i) => p.y = o[i]);
+      for (const sp of spurs) { const at = trail.reduce((a, p) => Math.hypot(p.x - sp[0].x, p.z - sp[0].z) < Math.hypot(a.x - sp[0].x, a.z - sp[0].z) ? p : a), q = soften(sp.map(p => lakeLand(p.x, p.z)), 5, 2); q[0] = at.y; for (let i = 1; i < q.length; i++) q[i] = clamp(q[i], q[i - 1] - .64, q[i - 1] + .64); sp.forEach((p, i) => p.y = q[i]); }
+      meet(lakeLand); },
+    features: () => ({ logs: nearestS(-214, -217), gully: nearestS(-160, -195), shore: nearestS(-62, -78), shoreEnd: nearestS(56, -81), beach: nearestS(86, -80), stairs: nearestS(188, -116), ledge: nearestS(196, -10), ledgeEnd: nearestS(172, 72), plunge: nearestS(156, 122), plungeEnd: nearestS(90, 50), cause: nearestS(72, 30), causeEnd: nearestS(-112, -6), bog: nearestS(-146, -6), bogEnd: nearestS(-204, -34), wash: nearestS(-226, 44), slab: nearestS(-158, 84), slabEnd: nearestS(-210, 111), shelf: nearestS(-92, 131), shelfEnd: nearestS(70, 137), ridge: nearestS(70, 222), ridgeEnd: nearestS(-48, 215) }),
+    checkpoints: () => [
+      { s: S.gully, name: 'Twisted gully', tip: 'A warm-up that lifts wheels. Lock the diffs now, you will need them all day.' },
+      { s: S.shore, name: 'Drowned shore', tip: 'The trail runs under the water. Keep to the land side, the lake bed drops away.' },
+      { s: S.beach, name: 'Boulder beach', tip: 'Wet rock. Low range, one tyre at a time.' },
+      { s: S.stairs - 8, name: 'Giant steps', tip: 'All locks on. Let it climb by itself and never bounce the throttle.' },
+      { s: S.ledge, name: 'Cliff ledge', tip: 'One truck wide, tilted to the lake. Hug the wall.' },
+      { s: S.plunge, name: 'The plunge', tip: 'Low range, first gear, hill descent on (Y). Stay straight whatever happens.' },
+      { s: S.cause, name: 'Sunken causeway', tip: 'Three metres of stone under the water and deep lake on both sides. Aim for the island.' },
+      { s: S.causeEnd, name: 'West shore', tip: 'Dry land. The mud starts right away: tyres to 1.0 bar.' },
+      { s: S.wash - 8, name: 'Broken switchbacks', tip: 'The rain cut the road. Cross each ditch at an angle.' },
+      { s: S.slab, name: 'Tilted slabs', tip: 'The rock leans out. Go slowly and steer uphill.' },
+      { s: S.shelf, name: 'High traverse', tip: 'The lake is eighty metres below. Ice under the snow. No sudden moves.' },
+      { s: S.ridge, name: 'Crown ridge', tip: 'Drops on both sides. Straight and slow.' },
+      { s: TRAIL_LEN, name: 'Lake Crown', tip: 'You made it.' }],
+    finds: () => { const at = (l, i, o = 0) => { const p = l.at(i); return [p.x - p.tz * o, p.z + p.tx * o]; }, calm = l => l.reduce((a, q) => slopeAt(...q) < slopeAt(...a) ? q : a), on = s => calm([5, -5, 6, -6, 7, -7].map(o => along(s, o)));
+      return [['kisle', 'The island', calm([[4, -17], [12, -6], [3, -7], [13, -17]])], ['keast', 'East crown', at(spurs[0], -3)], ['kwest', 'West lookout', at(spurs[1], -3)], ['kbeach', 'Driftwood camp', on(S.beach + 34)], ['kdelta', 'Delta post', on(S.bogEnd + 14)], ['kcrown', 'Lake Crown', on(TRAIL_LEN - 6)]].map(([id, name, [x, z]]) => ({ id, name, x, z })); },
+    cell(x, z, sd, d, s, ty, xd, xy) {
+      const q = shoreR(x, z), up = ss(6, 40, q); let h = lakeLand(x, z) + pull(x, z) * ss(-14, 10, q); const hi = ss(60, 125, h);
+      h += (noise(x / 9, z / 9) * 1.2 * ss(LW + 6, LW + 34, h) + Math.abs(noise(x / 5 + 7, z / 5)) * .8 * hi) * up + noise(x / 3.1, z / 3.1) * .12; if (q < 7 && q > -9) h = lerp(h, LW + q * .16 + noise(x / 4, z / 4) * .2, (1 - ss(2, 7, q)) * ss(-9, -5, q) * .8);
+      if (xd < TRACK_R) { const w = 2.4 + noise(x / 8, z / 8) * .5; let g = xy + noise(x / 2.1, z / 2.1) * .18 + noise(x / 5, z / 5) * .32; const ru = (xd - .9) / .3; g -= Math.exp(-ru * ru) * .1; h = lerp(g, h, ss(w, w + 9, xd)); }
+      if (d < TRACK_R) {
+        const on = (a, b, i, o) => ss(a - i, a, s) * (1 - ss(b, b + o, s)), ledge = on(S.ledge, S.ledgeEnd, 14, 12), shelf = on(S.shelf, S.shelfEnd, 14, 14), cliff = Math.max(ledge, shelf), side = ledge > shelf ? 1 : -1, ridge = on(S.ridge, S.ridgeEnd, 14, 14), cause = on(S.cause, S.causeEnd, 6, 6), shore = on(S.shore, S.shoreEnd, 10, 10), beach = on(S.beach, S.beach + 62, 8, 12), bog = on(S.bog, S.bogEnd, 10, 10), stz = on(S.stairs, S.stairs + 34, 3, 8), slab = on(S.slab, S.slabEnd, 8, 10), wob = noise(x / 11 + 40, z / 11), wet = Math.max(cause, shore);
+        const w0 = lerp(lerp(2.8, 2.15, cliff), 4.4, Math.max(beach, bog, shore * .7, stz * .6)) - cause * .1, w1 = w0 + lerp(lerp(8.5, 4.5, cliff), 5.5, cause) + wob * 1.4 + beach * 3; let t = ss(w0, w1, d); if (s > TRAIL_LEN - 16) t = ss(8, 19, d);
+        if (ridge) h -= ridge * ss(4, 15, d) * (1 - ss(18, 33, d)) * 12;
+        if (cliff) { const out = sd * side > 0; h += cliff * (out ? -ss(3, 12, d) * 9 : ss(3, 8, d) * 7) * (1 - ss(17, 33, d)); }
+        let g = ty + (noise(x / 2.3, z / 2.3) * lerp(.11, .18, hi) + noise(x / 6, z / 6) * .2) * (1 - cause * .6) + wet * noise(x / 1.4, z / 1.4) * .16 + beach * noise(x / 3.4, z / 3.4) * .3; const ru = (d - .88) / .3; g -= Math.exp(-ru * ru) * (.08 + bog * .14) * (1 - wet) * (1 - stz);
+        g += stairs(s + noise(x / 1.4, z / 1.4) * .35) + washout(s, clamp(sd, -7, 7)) - bog * (.5 + Math.max(0, noise(x / 3, z / 3)) * .4);
+        if (cause) for (const [o, a] of [[22, .26], [46, .34], [104, .3], [128, .4], [150, .3]]) g -= a * Math.exp(-(((s - S.cause - o + sd * .3) / 2.1) ** 2)); // places where the stones have washed away
+        if (shore) g += shore * clamp(sd, -5, 5) * -.045; const tw = on(S.gully, S.gully + 30, 6, 8) + on(S.wash + 34, S.wash + 62, 6, 8); if (tw) g += tw * .46 * Math.sin(s * 1.3) * Math.tanh(sd * 1.6);
+        if (cliff) g += cliff * clamp(sd, -6, 6) * -.17 * side; if (slab) g += slab * clamp(sd, -6, 6) * -.23;
+        h = lerp(g, h, t);
+      }
+      return h;
+    },
+    biomes: () => lakeBiomes(), scatter: () => lakeScatter() }
 };
+// ---------- black lake ----------
+// distance from the shoreline, measured across the lake: below zero is water
+function shoreR(x, z) { return Math.hypot((x - 5) / 1.5, z + 15) - 78 + noise(x / 38 + 4, z / 38) * 9 + noise(x / 13, z / 13 + 6) * 2.5; }
+function lakeLand(x, z) {
+  const q = shoreR(x, z), up = ss(10, 62, q); let h = q < 0 ? LW - 8 * ss(0, 26, -q) + 12.5 * Math.exp(-((x - 8) ** 2 + (z + 12) ** 2) / 230) : LW + q * .09 + ss(5, 60, q) * 13;
+  h += ss(58, 150, z) * 66 + ss(150, 250, z) * 30 + ss(126, 178, x) * 46 * ss(-150, -70, z) + ss(140, 235, -x) * 34 * ss(-50, 50, z);
+  const wx = noise(x / 48 + 31, z / 48 + 60) * 16, wz = noise(x / 48 + 60, z / 48 + 17) * 16, rg = Math.max(0, 1 - Math.abs(fbm((x + wx) / 100 + 41, (z + wz) / 100, 5)) * 2.6); h += up * (rg * rg * 18 + fbm(x / 44 + 20, z / 44 + 2, 5) * 11);
+  const pk = (X, Z, H, R) => { const d = Math.hypot(x - X, z - Z) / R; return d < 1 ? H * (1 - d) ** 1.35 : 0; }; h += pk(262, -20, 56, 84) + pk(-262, 72, 50, 88) + pk(50, 268, 60, 88) + pk(-96, 252, 52, 78) + pk(236, 214, 66, 96) + pk(-236, -124, 48, 82) + pk(150, -236, 56, 96) + pk(-20, -210, 40, 92);
+  { const d = Math.hypot(x + 172, (z + 16) * 1.3); h = lerp(LW + 1.6 + noise(x / 20, z / 20), h, ss(26, 58, d)); }
+  const e = Math.max(Math.abs(x), -z); if (e > 245) h += ss(245, 330, e) * 40 * (.75 + noise(x / 60, z / 60) * .6) * (1 - .6 * ss(120, 220, z)); return h;
+}
+// draw the mountainside towards the trail and the side tracks, so the road is cut in and not stuck on
+function meet(land) {
+  const G = 160, w = 2 * HALF / (G - 1), g = new Float32Array(G * G), pts = [trail, ...spurs].flatMap(l => l.filter((_, i) => i % 4 === 0)).map(p => [p.x, p.z, p.y - land(p.x, p.z)]);
+  for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const x = i * w - HALF, z = j * w - HALF; let a = 0, b = .12; for (const p of pts) { const d = (p[0] - x) ** 2 + (p[1] - z) ** 2; if (d > 4600) continue; const k = Math.exp(-d / 760); a += k * p[2]; b += k; } g[j * G + i] = a / b; } pullG = [G, w, g];
+}
 // ---------- the high range ----------
 // height of the mountainside at each step north; noise bends the contours, ridges and peaks stand on top
 const STEP = [[-330, 9], [-205, 9], [-115, 31], [-38, 58], [42, 90], [122, 119], [208, 150], [330, 182]], SHELF = -1; let pullG = null;
@@ -210,6 +271,155 @@ function rangeLand(x, z) {
   const pk = (X, Z, H, R) => { const d = Math.hypot(x - X, z - Z) / R; return d < 1 ? H * (1 - d) ** 1.35 : 0; }; h += pk(222, 28, 52, 92) + pk(-205, 104, 50, 88) + pk(-140, 236, 34, 80) + pk(60, 262, 30, 70) + pk(250, 250, 36, 80);
   const e = Math.max(Math.abs(x), -z); if (e > 245) h += ss(245, 330, e) * 34 * (.75 + noise(x / 60, z / 60) * .6) * (1 - .7 * ss(100, 200, z)); return h;
 }
+
+// ---------- red mesa ----------
+export const posts = [], arches = []; // things to bump into that are not drawn as trees; stone arches
+const on_ = (s, a, b, i, o) => ss(a - i, a, s) * (1 - ss(b, b + o, s));
+const BUTTES = [[-125, -165, 17, 58], [0, -118, 10, 44], [110, -150, 13, 52], [190, -145, 15, 62], [-180, -40, 18, 60], [70, -30, 11, 46], [172, -30, 16, 56], [-130, -50, 9, 36], [10, -236, 22, 66], [-252, -150, 22, 70], [252, -252, 24, 74], [-60, -262, 16, 48], [262, -50, 14, 50]];
+const stepped = (q, H) => H * (.26 * ss(-28, 0, q) + .42 * ss(0, 3.4, q) + .32 * ss(9, 12, q)); // rubble slope, cliff, bench, cliff
+const sandSea = (x, z) => ss(-58, -30, x) * (1 - ss(206, 228, x)) * ss(-136, -118, z + noise(x / 20, z / 20) * 8) * (1 - ss(-58, -44, z + noise(x / 20, 5) * 8));
+const fin = (x, z) => { const t = clamp((z - 205) / 60, 0, 1), d = Math.hypot(x + lerp(92, 60, t), z - lerp(205, 265, t)) + noise(x / 6, z / 6) * 1.6, b = Math.hypot(x + 60, z - 270) + noise(x / 9, z / 9) * 4; return Math.max(1 - ss(6, 9.5, d), 1 - ss(19, 23, b)); };
+function mesaLand(x, z) {
+  const w = noise(x / 70 + 8, z / 70) * 18 + noise(x / 21, z / 21 + 3) * 6 + noise(x / 6, z / 6) * 1.3, q = z + w; let h = 11 + fbm(x / 120, z / 120, 4) * 4.5 + noise(x / 24, z / 24) * .7;
+  const s = sandSea(x, z); if (s > 0) { const u = (x * .94 - z * .3) / 40 + noise(x / 80, z / 60) * .5, f = u - Math.floor(u); h = lerp(h, 11.5 + (f < .7 ? ss(0, .7, f) * .5 + f / .7 * .5 : 1 - ss(.7, 1, f)) * 6.4 * (.75 + noise(x / 50, z / 50) * .5), s); }
+  h += stepped(q - 4, 24) + stepped(q - 62, 34);
+  for (const [X, Z, R, H] of BUTTES) { const d0 = Math.hypot(x - X, z - Z); if (d0 > R * 2.4) continue; const d = (d0 * (1 + .55 * noise((x - X) / d0 * 1.3 + X, (z - Z) / d0 * 1.3 + Z)) + noise(x / 11 + X, z / 11) * R * .34 + noise(x / 5, z / 5) * R * .1 + noise(x / 2.2, z / 2.2) * .5) / R; h += H * (.28 * (1 - ss(.9, 2.1, d)) ** 1.5 + .44 * (1 - ss(.86, .97, d)) + .28 * (1 - ss(.6, .7, d))); }
+  const dome = (X, Z, R, H) => { const d = ((x - X) ** 2 + (z - Z) ** 2) / (R * R); return d < 1 ? H * (1 - d) ** 2 : 0; }; h += dome(-150, 108, 30, 13) + dome(40, 108, 24, 9) + dome(-40, 118, 28, 12) + dome(130, 186, 32, 15) + dome(30, 196, 34, 16) + dome(238, 170, 36, 18) + dome(-250, 240, 36, 16);
+  const c = z + noise(x / 26, z / 26) * 9 + noise(x / 7, z / 7) * 1.6, k = 1 - fin(x, z); if (c > 220) h -= k * 62 * (.12 * ss(222, 234, c) + .46 * ss(234, 238, c) + .42 * ss(247, 251, c)); return h;
+}
+MAPS.mesa = { name: 'Red Mesa', hard: true, note: '2.4 km of red desert: a flooded slot canyon, a sea of red dunes between stone towers, a road cut into the cliff, bare tilted rock and a narrow stone bridge to a lookout above the great canyon. Best at Golden hour.', level: 9, plane: [30, -156, 130, 60], tint: [.03, .05, .032], clear: .9, wet: (x, z) => x > -40 && x < 96 && z > -186 && z < -128, air: [1.06, .9, .8], haze: .55, dust: [.62, .34, .19], contour: 6,
+  trail: [[-235, -235], [-195, -212], [-150, -222], [-100, -212], [-55, -185], [-18, -158], [30, -150], [76, -168], [125, -198], [180, -205], [230, -175], [236, -118], [195, -82], [140, -92], [90, -104], [40, -80], [-10, -72], [-60, -92], [-115, -108], [-172, -104], [-222, -72], [-240, -20], [-205, 24], [-150, 32], [-95, 24], [-40, 34], [20, 26], [80, 36], [140, 28], [200, 40], [240, 84], [205, 128], [150, 140], [95, 128], [40, 146], [-15, 158], [-70, 144], [-125, 158], [-180, 150], [-225, 178], [-195, 214], [-140, 200], [-92, 206], [-66, 238], [-60, 268]],
+  spurs: [[[-60, -92], [-62, -60], [-92, -38], [-92, -14]], [[95, 128], [108, 102], [84, 88], [44, 84], [4, 86]]],
+  zone: (x, z) => [0, sandSea(x, z) * .55, 0], base: (x, z) => mesaLand(x, z) + pull(x, z),
+  far: (x, z) => { const t = fbm(x / 560 + 4, z / 560, 4) + fbm(x / 130, z / 130, 2) * .09; return 14 + 90 * ss(.03, .06, t) + 80 * ss(.14, .165, t) + 70 * ss(.24, .26, t); },
+  profile() {
+    pullG = null; const raw = trail.map(p => mesaLand(p.x, p.z)), a = soften(raw, 8, 2), b = soften(raw, 2, 1), y = raw.map((h, i) => { const p = trail[i], s = lerp(a[i], b[i], sandSea(p.x, p.z)); return p.z < -130 ? lerp(s, 8.42, ss(-34, -14, p.x) * (1 - ss(62, 84, p.x))) : s; });
+    for (let i = 1; i < y.length; i++) y[i] = clamp(y[i], y[i - 1] - .7, y[i - 1] + .7); for (let i = y.length - 2; i >= 0; i--) y[i] = clamp(y[i], y[i + 1] - .7, y[i + 1] + .7); const o = soften(y, 2, 1); trail.forEach((p, i) => p.y = o[i]);
+    for (const sp of spurs) { const at = trail.reduce((a, p) => Math.hypot(p.x - sp[0].x, p.z - sp[0].z) < Math.hypot(a.x - sp[0].x, a.z - sp[0].z) ? p : a), q = soften(sp.map(p => mesaLand(p.x, p.z)), 5, 2); q[0] = at.y; for (let i = 1; i < q.length; i++) q[i] = clamp(q[i], q[i - 1] - .6, q[i - 1] + .6); sp.forEach((p, i) => p.y = q[i]); }
+    meet(mesaLand); },
+  features: () => ({ gully: nearestS(-165, -221), gate: nearestS(-92, -210), slot: nearestS(-30, -167), slotEnd: nearestS(78, -169), beach: nearestS(170, -205), dune: nearestS(226, -100), duneEnd: nearestS(-46, -86), stairs: nearestS(-236, -44), shelf: nearestS(-146, 32), shelfEnd: nearestS(176, 32), fall: nearestS(236, 66), slab: nearestS(100, 129), slabEnd: nearestS(10, 153), wash: nearestS(-104, 152), ridge: nearestS(-84, 214), ridgeEnd: nearestS(-61, 254) }),
+  checkpoints: () => [
+    { s: S.gully, name: 'Dry wash', tip: 'Flash floods cut this up. Lock the diffs and let the axles twist.' },
+    { s: S.slot, name: 'Flooded slot', tip: 'Water to the hubs and a wall on each side. Slow, and pick your line between the stones.' },
+    { s: S.beach, name: 'Fallen tower', tip: 'A stone tower came down here. One tyre at a time.' },
+    { s: S.dune, name: 'Red sand sea', tip: 'Tyres to 1.0 bar and keep the speed up. Straight over the crests.' },
+    { s: S.stairs - 8, name: 'Stone stairs', tip: 'Eight ledges on the way up to the cliff. Low range, all locks on.' },
+    { s: S.shelf, name: 'Cliff road', tip: 'One truck wide and tilted to the drop. Hug the wall and enjoy the view only when stopped.' },
+    { s: S.fall - 4, name: 'Rockfall climb', tip: 'Steep and covered in blocks. The winch is on F.' },
+    { s: S.slab, name: 'Slickrock', tip: 'Bare rock that leans to the edge. It grips well, until you turn downhill.' },
+    { s: S.wash - 8, name: 'Broken plateau', tip: 'Three deep cuts. Cross at an angle.' },
+    { s: S.ridge, name: 'Stone bridge', tip: 'Sixty metres down on both sides. Straight and slow.' },
+    { s: TRAIL_LEN, name: 'Canyon Point', tip: 'You made it.' }],
+  finds: () => { const end = l => { const p = l.at(-3); return [p.x, p.z]; }, calm = l => l.reduce((a, q) => slopeAt(...q) < slopeAt(...a) ? q : a), on = s => calm([5, -5, 6, -6].map(o => along(s, o)));
+    return [['mwindow', 'The Window', end(spurs[0])], ['mraven', 'Raven rim', end(spurs[1])], ['mtower', 'Fallen tower', on(S.beach + 44)], ['msand', 'Lost dune', on(nearestS(60, -90))], ['mpoint', 'Canyon Point', calm([[-52, 274], [-68, 274], [-50, 266], [-70, 264]])]].map(([id, name, [x, z]]) => ({ id, name, x, z })); },
+  cell(x, z, sd, d, s, ty, xd, xy) {
+    const du = sandSea(x, z); let h = mesaLand(x, z) + pull(x, z); h += noise(x / 3.1, z / 3.1) * .1 * (1 - du * .8) + noise(x / 9, z / 9) * .8 * ss(16, 40, h); if (x > -44 && x < 100 && z > -190 && z < -124) h = Math.max(h, 9.7 + noise(x / 7, z / 7) * .3);
+    if (xd < TRACK_R) { const w = 2.5 + noise(x / 8, z / 8) * .5; let g = xy + noise(x / 2.1, z / 2.1) * .16 + noise(x / 5, z / 5) * .28; h = lerp(g, h, ss(w, w + 8, xd)); }
+    if (d < TRACK_R) {
+      const slot = on_(s, S.slot, S.slotEnd, 12, 12), cliff = on_(s, S.shelf, S.shelfEnd, 14, 14), beach = on_(s, S.beach, S.beach + 56, 8, 12), fall = on_(s, S.fall, S.fall + 58, 8, 12), slab = on_(s, S.slab, S.slabEnd, 10, 12), ridge = on_(s, S.ridge, S.ridgeEnd, 10, 8), stz = on_(s, S.stairs, S.stairs + 34, 3, 8), wob = noise(x / 11 + 40, z / 11);
+      if (slot) { const e = d + noise(x / 5, z / 5) * 1.4; h += slot * (ss(4.2, 6.6, e) * 9 + ss(8.4, 10.2, e) * 9 + ss(13, 14.6, e) * 5) * (1 - ss(22, 33, d)); }
+      if (cliff) h += cliff * (sd < 0 ? -ss(3, 11, d) * 11 : ss(3, 7, d) * 9) * (1 - ss(17, 33, d));
+      const w0 = lerp(lerp(lerp(2.8, 2.15, cliff), 1.7, du), 4.4, Math.max(beach, fall, slab, stz * .6, slot * .5)) - ridge * .5, w1 = w0 + lerp(lerp(8.5, 4.2, Math.max(cliff, ridge)), 3.4, slot) + wob * 1.3; let t = ss(w0, w1, d); if (s > TRAIL_LEN - 18) t = ss(12, 19, d);
+      let g = ty + (noise(x / 2.3, z / 2.3) * .11 + noise(x / 6, z / 6) * .2) * (1 - du * .6) + slot * noise(x / 1.4, z / 1.4) * .16 + (beach + fall) * noise(x / 3.4, z / 3.4) * .3; const ru = (d - .88) / .3; g -= Math.exp(-ru * ru) * .08 * (1 - slot) * (1 - stz) * (1 - du) * (1 - slab);
+      g += stairs(s + noise(x / 1.4, z / 1.4) * .35) + washout(s, clamp(sd, -7, 7)); const tw = on_(s, S.gully, S.gully + 44, 6, 8) + on_(s, S.wash + 32, S.wash + 58, 6, 8); if (tw) g += tw * .47 * Math.sin(s * 1.3) * Math.tanh(sd * 1.6);
+      if (cliff) g += cliff * clamp(sd, -6, 6) * .17; if (slab) g += slab * (clamp(sd, -7, 7) * .24 + Math.sin(s * .42) * .5);
+      h = lerp(g, h, t);
+    }
+    return h;
+  },
+  biomes() {
+    for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) {
+      const x = (i + .5) / B * 2 * HALF - HALF, z = (j + .5) / B * 2 * HALF - HALF, k = (j * B + i) * 4, g = id(x, z), main = Math.abs(tD[g]) <= xD[g], d = Math.min(Math.abs(tD[g]), xD[g]), s = tS[g], n = noise(x / 5, z / 5), n2 = noise(x / 17, z / 17 + 30), slope = slopeAt(x, z) / 2, h = H[g], in_ = (a, b) => main ? ss(a - 8, a, s) * (1 - ss(b, b + 10, s)) : 0;
+      const on = 1 - ss(2.2, 4.4, d + n * .9), du = sandSea(x, z), bed = in_(S.slot, S.slotEnd) * (1 - ss(4, 6, d)), cliff = ss(.55, .9, slope + n * .08), up = ss(26, 40, h), stone = clamp(Math.max(cliff, up * ss(-.25, .1, n2) * (1 - on * .4), in_(S.slab, S.slabEnd) * (1 - ss(9, 16, d)), in_(S.stairs, S.stairs + 34) * (1 - ss(8, 14, d)), in_(S.fall, S.fall + 58) * (1 - ss(6, 12, d)), in_(S.beach, S.beach + 56) * .8 * (1 - ss(7, 14, d)), in_(S.ridge, S.ridgeEnd)), 0, 1) * (1 - bed) * (1 - du * (1 - cliff));
+      const sand = clamp(Math.max(du, (1 - on) * (1 - stone) * lerp(.85, .5, up) * ss(-.5, .1, n2 + .3), on * .16), 0, 1) * (1 - bed) * (1 - cliff), tr = on * (1 - du) * (1 - stone * .6) * (1 - bed);
+      bio[k] = 0; bio[k + 1] = tr * 255; bio[k + 2] = 0; bio[k + 3] = Math.max(stone, bed) * 255; bio2[k] = sand * 255; bio2[k + 1] = bio2[k + 2] = 0; bio2[k + 3] = bed * 255;
+      light[k] = light[k + 1] = light[k + 3] = 255; light[k + 2] = 255 * clamp((1 - tr * 1.3) * (1 - stone) * (1 - du) * (1 - bed) * ss(.0, .5, n2 + n * .3) * .55, 0, 1);
+    } },
+  scatter() {
+    const r = rng(2020), addRock = rockAdder(r), R2 = () => r() < .5 ? -1 : 1, line = (n, a, b, w0, w1, s0, s1, sink = .35) => { for (let i = 0; i < n; i++) { const [x, z] = along(a + r() * (b - a), R2() * (w0 + r() * (w1 - w0))); addRock(x, z, s0 + r() * r() * s1, sink); } };
+    line(120, S.slot - 6, S.slotEnd + 10, 0, 4.4, .13, .42, .4); line(170, S.beach, S.beach + 56, 0, 5.5, .34, .95); line(60, S.beach - 8, S.beach + 66, 6, 15, .8, 3, .4); line(120, S.fall, S.fall + 58, 0, 5, .26, .8); line(70, S.fall - 10, S.fall + 80, 5, 13, .7, 2.4, .4); line(70, S.stairs - 4, S.stairs + 40, 0, 5, .14, .3, .3); line(60, S.stairs - 20, S.stairs + 90, 5.5, 13, .5, 2, .4); line(90, S.shelf - 10, S.shelfEnd + 10, 4.6, 11, .3, 1.6, .4); line(40, S.wash - 6, S.wash + 60, 0, 5, .15, .3); line(60, S.gully - 10, S.gully + 70, 2.8, 9, .2, 1.1, .4); line(50, S.slab, S.slabEnd, 0, 9, .12, .36, .4);
+    for (const l of spurs) for (let i = 0; i < 50; i++) { const p = l[(4 + r() * (l.length - 10)) | 0], o = R2() * (r() < .3 ? r() * 2.4 : 3.4 + r() * 6), k = Math.abs(o) < 2.6 ? .15 + r() * .28 : .4 + r() * r() * 1.6; addRock(p.x - p.tz * o, p.z + p.tx * o, k, .4); }
+    for (const [X, Z, R] of BUTTES) for (let i = 0; i < 26; i++) { const a = r() * 6.283, q = R * (1.05 + r() * 1.1), x = X + Math.cos(a) * q, z = Z + Math.sin(a) * q; if (trailDist(x, z) > 5 && Math.max(Math.abs(x), Math.abs(z)) < HALF - 14 && xD[id(x, z)] > 4.4 && slopeAt(x, z) < .9) addRock(x, z, .4 + r() ** 2 * 2.8, .4); }
+    for (let i = 0; i < 420; i++) { const x = (r() * 2 - 1) * (HALF - 20), z = (r() * 2 - 1) * (HALF - 20); if (trailDist(x, z) < 4.8 || xD[id(x, z)] < 4.4 || sandSea(x, z) > .3) continue; addRock(x, z, .25 + r() ** 3 * 3, .4); }
+    plant(r, (x, z, h, c) => .07 * ss(.3, .9, c) * (1 - sandSea(x, z)) * (x > -40 && x < 96 && z > -190 && z < -124 ? 0 : 1)); for (const t of trees) { t.s *= .24 + .1 * t.t; t.w = 1.9; t.r *= .5; }
+    const arch = (x, z, yaw, w, h, t, seed) => { const c = Math.cos(yaw), q = Math.sin(yaw), f = [[-1], [1]].map(([k]) => [x + c * k * w, z - q * k * w]), y = Math.min(...f.map(p => sample(H, ...p))) - 1.2; arches.push({ x, y, z, yaw, w, h, t, seed }); for (const [X, Z] of f) posts.push({ x: X, z: Z, y: y - 2, r: t * .95 }); };
+    { const p = trailAt(S.gate); arch(p.x, p.z, Math.atan2(p.tx, p.tz), 9.5, 13, 2.7, 3); } { const p = spurs[0].at(-9); arch(p.x, p.z, Math.atan2(p.tx, p.tz), 8.5, 11, 2.3, 8); } { const p = trailAt(S.wash + 74); arch(p.x, p.z, Math.atan2(p.tx, p.tz), 11, 15, 3, 21); }
+  } };
+// ---------- fire mountain ----------
+// a volcano: the trail crosses a lava lake, then winds two turns up the cone to the crater rim. Lava is painted into the third ground channel, which means ice elsewhere.
+const FC = [45, 55], FL = 7, FLOWS = [[.55, 62, 214], [2.75, 62, 206], [-1.62, 62, 216]], RIM = 53;
+const spiral = a => { const k = (a + 50) / 360, r = Math.max(RIM, 236 - 100 * k), q = a * Math.PI / 180, w = r > 95 ? noise(a / 34, 4) * 13 * ss(95, 130, r) : 0; return [FC[0] + Math.cos(q) * (r + w), FC[1] + Math.sin(q) * (r + w)]; };
+const lakeE = (x, z) => Math.hypot((x - 35) / 1.9, z + 189) - 40 + noise(x / 17, z / 17) * 6 + noise(x / 5, z / 5) * 1.4;
+function flowOf(x, z) { // how far from the middle of the nearest lava stream, in widths
+  const X = x - FC[0], Z = z - FC[1], r = Math.hypot(X, Z); if (r < 60 || r > 222) return 9; const a = Math.atan2(Z, X); let b = 9; for (const [a0, r0, r1] of FLOWS) { let q = a - a0 - noise(r / 46, a0 * 7) * .42 - noise(x / 15, z / 15) * .07; q = Math.atan2(Math.sin(q), Math.cos(q)); const w = (2 + r * .014 + noise(r / 9, a0) * 1.2) * ss(r0 - 4, r0 + 6, r) * (1 - .8 * ss(r1 - 26, r1, r)); if (w > .2) b = Math.min(b, Math.abs(q) * r / w); } return b;
+}
+function fireLand(x, z) {
+  const X = x - FC[0], Z = z - FC[1], r0 = Math.hypot(X, Z), r = r0 + noise(x / 60, z / 60) * 9 * ss(70, 130, r0), up = clamp((250 - r) / 195, 0, 1); let h = 10 + 108 * up ** 1.55 + fbm(x / 60 + 5, z / 60, 4) * lerp(4.5, 2, up);
+  if (r0 > 1) { const A = Math.atan2(Z, X) + noise(x / 34 + 9, z / 34) * .3 + noise(x / 13, z / 13 + 4) * .07, ca = Math.cos(A), sa = Math.sin(A), g = Math.abs(noise(ca * 3.6 + 3, sa * 3.6 + r0 / 150) + noise(ca * 9, sa * 9 + 8 + r0 / 70) * .4 + noise(x / 18, z / 18) * .22); h += (Math.min(1, g * 3.4) - .72) * 7.5 * ss(64, 100, r0) * (1 - ss(180, 236, r0)); }
+  if (r0 < 62) h = lerp(118 - 32, Math.min(h, 118 + noise(X / 9, Z / 9) * 1.2), ss(30, 47, r0 + noise(x / 6, z / 6) * 2)); // crater
+  const cone = (cx, cz, R, H, k) => { const d = Math.hypot(x - cx, z - cz) + noise(x / 14, z / 14) * 3; if (d < R) h += H * (d > k ? (R - d) / (R - k) : .55 + .45 * d / k); }; cone(-192, 112, 58, 34, 11); cone(-222, -70, 46, 24, 8); cone(236, 226, 50, 30, 9); cone(-120, 246, 44, 24, 8); cone(250, -236, 48, 34, 9);
+  const f = flowOf(x, z); if (f < 3) h += .9 * Math.exp(-((f - 1.5) ** 2) * 5) - 1.1 * (1 - ss(.9, 1.3, f)); const e = lakeE(x, z); if (e < 26) h = lerp(FL, h, ss(-1.5, 24, e)); return h;
+}
+MAPS.fire = { name: 'Fire Mountain', hard: true, note: '2.2 km up a live volcano: a stone causeway across a lava lake, deep black ash, streams of lava beside the road and two turns around the cone to the crater rim. Stay off anything that glows. Most beautiful at Night.', level: -50, plane: [0, 0, 1, 1], tint: [0, 0, 0], clear: 1, wet: () => false, air: [.62, .52, .5], haze: .8, dust: [.17, .155, .15], burnt: true, contour: 8, vent: [FC[0], 88, FC[1]],
+  trail: [[-240, -240], [-205, -205], [-160, -216], [-115, -196], [-75, -181], [-45, -190], [0, -193], [40, -185], [80, -193], [118, -188], [158, -170], [190, -140], ...Array.from({ length: 48 }, (_, i) => spiral(-40 + i * 15))],
+  spurs: [[spiral(178), [-152, 60], [-178, 82], [-192, 110]], [[-75, -181], [-66, -152], [-34, -134], [12, -134]]],
+  base: (x, z) => fireLand(x, z) + pull(x, z), far: (x, z) => 30 + 200 * Math.pow(1 - Math.abs(fbm(x / 520, z / 520, 5)) * 1.75, 2) * ss(-.3, .4, noise(x / 1300 + 5, z / 1300)),
+  profile() {
+    pullG = null; const raw = trail.map(p => fireLand(p.x, p.z)), y = soften(raw, 6, 2).map((h, i) => { const p = trail[i], k = p.z < -160 && p.s < 700 ? 1 - ss(0, 10, lakeE(p.x, p.z)) : 0; return lerp(h, FL + 1.15 + noise(p.x / 14, 7) * .35, k); });
+    for (let i = 1; i < y.length; i++) y[i] = clamp(y[i], y[i - 1] - .5, y[i - 1] + .56); for (let i = y.length - 2; i >= 0; i--) y[i] = clamp(y[i], y[i + 1] - .56, y[i + 1] + .5); const o = soften(y, 2, 1); trail.forEach((p, i) => p.y = o[i]);
+    for (const sp of spurs) { const at = trail.reduce((a, p) => Math.hypot(p.x - sp[0].x, p.z - sp[0].z) < Math.hypot(a.x - sp[0].x, a.z - sp[0].z) ? p : a), q = soften(sp.map(p => fireLand(p.x, p.z)), 5, 2); q[0] = at.y; for (let i = 1; i < q.length; i++) q[i] = clamp(q[i], q[i - 1] - .6, q[i - 1] + .6); sp.forEach((p, i) => p.y = q[i]); }
+    meet(fireLand); },
+  features: () => { const a = q => nearestS(...spiral(q)); return { logs: nearestS(-214, -213), gully: nearestS(-150, -213), cause: nearestS(-40, -190), causeEnd: nearestS(112, -189), ash: a(-12), ashEnd: a(14), aa: a(62), stairs: a(196), slab: a(296), slabEnd: a(334), shelf: a(410), shelfEnd: a(470), wash: a(486), push: a(545), pushEnd: a(592), rim: a(612) }; },
+  checkpoints: () => [
+    { s: S.gully, name: 'Burnt forest', tip: 'Cracked ground and fallen trunks. Lock the diffs.' },
+    { s: S.cause, name: 'Lava causeway', tip: 'Six metres of rock through a lake of fire. Touch the lava and the truck burns.' },
+    { s: S.ash - 6, name: 'Black ash', tip: 'Softer than sand. Tyres to 1.0 bar and keep moving.' },
+    { s: S.aa, name: 'Razor rock', tip: 'Young lava rock, sharp and uneven. Slowly, or it will cut a tyre.' },
+    { s: S.stairs - 8, name: 'Lava steps', tip: 'Eight ledges of cooled lava. Low range, all locks on.' },
+    { s: S.slab, name: 'Black glass', tip: 'Smooth and tilted to the drop. Steer uphill, brake early.' },
+    { s: S.shelf, name: 'Cone road', tip: 'A narrow cut with fire below. Stay by the wall.' },
+    { s: S.wash - 8, name: 'Broken road', tip: 'Three cuts across the road. Take them at an angle.' },
+    { s: S.push, name: 'Last climb', tip: 'Steep, loose ash. Momentum, and the winch on F if it stops.' },
+    { s: S.rim, name: 'Crater rim', tip: 'Fire on one side, a long fall on the other. Straight and slow.' },
+    { s: TRAIL_LEN, name: 'Fire Crown', tip: 'You made it.' }],
+  finds: () => { const end = (l, k) => { const p = l.at(k); return [p.x, p.z]; }, calm = l => l.reduce((a, q) => slopeAt(...q) < slopeAt(...a) ? q : a), on = s => calm([4.6, -4.6, 5.2, -5.2].map(o => along(s, o)));
+    return [['fcone', 'Little cone', end(spurs[0], -2)], ['fbeach', 'Black beach', end(spurs[1], -2)], ['fisle', 'Lake of fire', on((S.cause + S.causeEnd) / 2)], ['fash', 'Ash field', on(S.ashEnd + 22)], ['fcrown', 'Fire Crown', along(TRAIL_LEN - 5, 3.2)]].map(([id, name, [x, z]]) => ({ id, name, x, z })); },
+  cell(x, z, sd, d, s, ty, xd, xy) {
+    const r0 = Math.hypot(x - FC[0], z - FC[1]), e = lakeE(x, z), dry = ss(1, 9, e) * ss(33, 42, r0), hot = 1 - ss(1, 1.4, flowOf(x, z)); let h = fireLand(x, z) + pull(x, z) * dry; h += dry * (1 - hot) * (noise(x / 3.1, z / 3.1) * .14 + Math.abs(noise(x / 5 + 7, z / 5)) * .7 * (1 - ss(70, 110, h)));
+    if (xd < TRACK_R) { const w = 2.5 + noise(x / 8, z / 8) * .5; h = lerp(xy + noise(x / 2.1, z / 2.1) * .16 + noise(x / 5, z / 5) * .28, h, ss(w, w + 8, xd)); }
+    if (d < TRACK_R) {
+      const cause = on_(s, S.cause, S.causeEnd, 8, 8), ash = on_(s, S.ash, S.ashEnd, 10, 12), aa = on_(s, S.aa, S.aa + 62, 8, 12), slab = on_(s, S.slab, S.slabEnd, 10, 12), cliff = on_(s, S.shelf, S.shelfEnd, 14, 14), rim = ss(S.rim - 14, S.rim, s), stz = on_(s, S.stairs, S.stairs + 34, 3, 8), wob = noise(x / 11 + 40, z / 11), isle = Math.exp(-(((s - (S.cause + S.causeEnd) / 2) / 13) ** 2));
+      if (cliff) h += cliff * (sd < 0 ? -ss(3, 12, d) * 7 : ss(3, 8, d) * 6) * (1 - ss(17, 33, d));
+      const w0 = lerp(lerp(2.9, 2.2, Math.max(cliff, rim * .6)), 4.2, Math.max(aa, slab, stz * .6)) + cause * (.5 + isle * 4.5), w1 = w0 + lerp(lerp(8, 4.4, Math.max(cliff, rim)), 2, cause) + wob * 1.2 * (1 - cause * .7); let t = ss(w0, w1, d); if (s > TRAIL_LEN - 12) t = ss(4.5, 9, d);
+      let g = ty + (noise(x / 2.3, z / 2.3) * .13 + noise(x / 6, z / 6) * .2) * (1 - slab * .7) + aa * noise(x / 3, z / 3) * .34 + aa * Math.abs(noise(x / 1.3, z / 1.3)) * .16; const ru = (d - .88) / .3; g -= Math.exp(-ru * ru) * .08 * (1 - stz) * (1 - cause) * (1 - slab);
+      g += stairs(s + noise(x / 1.4, z / 1.4) * .35) + washout(s, clamp(sd, -7, 7)); const tw = on_(s, S.gully, S.gully + 40, 6, 8) + on_(s, S.wash + 34, S.wash + 58, 6, 8); if (tw) g += tw * .46 * Math.sin(s * 1.3) * Math.tanh(sd * 1.6);
+      if (cause) for (const [o, a] of [[26, .3], [52, .42], [104, .36], [126, .42]]) g -= a * Math.exp(-(((s - S.cause - o + sd * .3) / 2) ** 2)); if (ash) g += ash * Math.sin(s * .3) * .7;
+      if (cliff) g += cliff * clamp(sd, -6, 6) * .16; if (slab) g += slab * clamp(sd, -6, 6) * .21; h = lerp(g, h, t);
+    }
+    return h;
+  },
+  biomes() {
+    const lava = new Float32Array(B * B);
+    for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) {
+      const x = (i + .5) / B * 2 * HALF - HALF, z = (j + .5) / B * 2 * HALF - HALF, k = (j * B + i) * 4, g = id(x, z), main = Math.abs(tD[g]) <= xD[g], d = Math.min(Math.abs(tD[g]), xD[g]), s = tS[g], n = noise(x / 5, z / 5), n2 = noise(x / 17, z / 17 + 30), slope = slopeAt(x, z) / 2, h = H[g], r0 = Math.hypot(x - FC[0], z - FC[1]), in_ = (a, b) => main ? ss(a - 8, a, s) * (1 - ss(b, b + 10, s)) : 0;
+      const isle = main ? Math.exp(-(((s - (S.cause + S.causeEnd) / 2) / 13) ** 2)) * 4.5 : 0, f = flowOf(x, z), keep = ss(3 + isle, 4.4 + isle, d + n * .5), l = Math.max((1 - ss(-.8, .8, lakeE(x, z))) * (1 - ss(FL + .15, FL + .6, h)), 1 - ss(.85, 1.15, f), r0 < 40 ? 1 - ss(86.3, 87, h) : 0) * keep;
+      const crack = (1 - ss(.0, .035, Math.abs(noise(x / 9 + 3, z / 9) + noise(x / 3, z / 3) * .2))) * Math.max(main ? on_(s, S.gully - 20, S.cause, 10, 10) * (1 - ss(16, 30, d)) * ss(2.2, 3.6, d) : 0, ss(1, 1.5, f) * (1 - ss(2, 3.4, f)) * keep * .9) * .42; lava[j * B + i] = Math.max(l, crack * .6);
+      const on = 1 - ss(2.2, 4.4, d + n * .9), ash = Math.max(in_(S.ash, S.ashEnd) * (1 - ss(9, 22, d)), in_(S.push, S.pushEnd) * (1 - ss(8, 20, d)), ss(66, 100, h + n2 * 14) * (1 - on) * (1 - ss(.75, 1.05, slope)) * .8, ss(.1, .4, n2) * (1 - on) * .6 * (1 - ss(.4, .7, slope))) * (1 - l), stone = clamp(Math.max(ss(.6, .95, slope + n * .08), in_(S.aa, S.aa + 62) * (1 - ss(9, 18, d)), in_(S.slab, S.slabEnd) * (1 - ss(8, 16, d)), in_(S.stairs, S.stairs + 34) * (1 - ss(8, 14, d)), in_(S.cause, S.causeEnd) * .7 * (1 - ss(5, 12, d)), .45 * (1 - on)), 0, 1) * (1 - ash) * (1 - l);
+      bio[k] = 0; bio[k + 1] = on * (1 - ash) * (1 - stone * .6) * 255; bio[k + 2] = 0; bio[k + 3] = stone * 255; bio2[k] = ash * 255; bio2[k + 1] = 0; bio2[k + 2] = Math.max(l, crack) * 255; bio2[k + 3] = 0; light[k] = light[k + 1] = 255; light[k + 2] = 0;
+    }
+    // light thrown on everything near the lava, kept in the fourth light channel
+    const M = 256, q = B / M; let a = new Float32Array(M * M); for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { let s = 0; for (let v = 0; v < q; v++) for (let u = 0; u < q; u++) s += lava[(j * q + v) * B + i * q + u]; a[j * M + i] = s / (q * q); }
+    const blur = (A, R) => { for (const [du, dv] of [[1, 0], [0, 1]]) { const o = new Float32Array(M * M); for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { let s = 0; for (let k = -R; k <= R; k++) s += A[clamp(j + dv * k, 0, M - 1) * M + clamp(i + du * k, 0, M - 1)]; o[j * M + i] = s / (2 * R + 1); } A = o; } return A; }; const b1 = blur(blur(a, 1), 2), b2 = blur(blur(a, 4), 4);
+    for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) { const fx = clamp(i / q - .4, 0, M - 1.01), fz = clamp(j / q - .4, 0, M - 1.01), u = fx | 0, v = fz | 0, g = fx - u, t = fz - v, k = v * M + u, at = A => lerp(lerp(A[k], A[k + 1], g), lerp(A[k + M], A[k + M + 1], g), t); light[(j * B + i) * 4 + 3] = 255 * clamp(at(b1) * .75 + at(b2) * 1.1, 0, 1); } },
+  scatter() {
+    const r = rng(666), addRock = rockAdder(r), R2 = () => r() < .5 ? -1 : 1, hot = (x, z) => bio2At(x, z, 2) > .3, line = (n, a, b, w0, w1, s0, s1, sink = .35) => { for (let i = 0; i < n; i++) { const [x, z] = along(a + r() * (b - a), R2() * (w0 + r() * (w1 - w0))); if (!hot(x, z)) addRock(x, z, s0 + r() * r() * s1, sink); } };
+    line(130, S.cause, S.causeEnd, 0, 3, .12, .34, .45); line(90, S.cause, S.causeEnd, 3.1, 4.6, .4, .8, .3); line(230, S.aa, S.aa + 62, 0, 6, .24, .82); line(60, S.aa - 8, S.aa + 74, 6, 15, .6, 2.6, .4); line(70, S.stairs - 4, S.stairs + 40, 0, 5, .14, .34, .3); line(80, S.slab, S.slabEnd, 0, 9, .1, .3, .4); line(100, S.shelf - 10, S.shelfEnd + 10, 4.6, 11, .3, 1.6, .4); line(50, S.wash - 6, S.wash + 60, 0, 5, .15, .32); line(70, S.gully - 10, S.gully + 70, 2.8, 9, .2, 1.1, .4); line(70, S.rim - 10, TRAIL_LEN - 6, 3.4, 5.4, .25, .7, .35); line(120, S.ashEnd + 20, S.stairs - 10, 3, 10, .2, 1.4, .4);
+    for (const l of spurs) for (let i = 0; i < 50; i++) { const p = l[(4 + r() * (l.length - 10)) | 0], o = R2() * (r() < .3 ? r() * 2.4 : 3.4 + r() * 6), k = Math.abs(o) < 2.6 ? .15 + r() * .3 : .4 + r() * r() * 1.6; addRock(p.x - p.tz * o, p.z + p.tx * o, k, .4); }
+    for (let i = 0; i < 620; i++) { const x = (r() * 2 - 1) * (HALF - 20), z = (r() * 2 - 1) * (HALF - 20); if (trailDist(x, z) < 4.8 || xD[id(x, z)] < 4.4 || hot(x, z)) continue; addRock(x, z, .3 + r() ** 3 * 3.6, .4); }
+    addLogs([[0, .28, .1], [7, .36, -.18], [15, .42, .2]]);
+    plant(r, (x, z, h, c) => (.12 + .4 * c) * ss(205, 236, Math.hypot(x - FC[0], z - FC[1])) * (hot(x, z) || lakeE(x, z) < 6 ? 0 : 1)); for (const t of trees) t.s *= .72;
+  } };
+export const FINDS_TOTAL = 26; // on all maps together
 let xD = null, xY = null; // distance to the nearest side track and its height, only while a map is being made
 
 // ---------- arrays ----------
@@ -251,7 +461,7 @@ function valleyCell(x, z, sd, d, s, ty) {
 }
 
 export async function generate(progress, name = 'valley') {
-  cur = MAPS[name]; MAP = name; WATER = cur.level; tD.fill(999); tS.fill(0); dug.fill(0); rockMask.fill(0); ctrl.fill(0); bio2.fill(0); rocks.length = trees.length = logs.length = 0; layTrail(cur.trail);
+  cur = MAPS[name]; MAP = name; WATER = cur.level; tD.fill(999); tS.fill(0); dug.fill(0); rockMask.fill(0); ctrl.fill(0); bio2.fill(0); rocks.length = trees.length = logs.length = posts.length = arches.length = 0; layTrail(cur.trail);
   // signed distance to the trail
   for (let i = 0; i < trail.length - 1; i++) {
     const a = trail[i], b = trail[i + 1], dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz, l = Math.sqrt(l2);
@@ -359,6 +569,29 @@ function rangeBiomes() {
     light[k] = light[k + 1] = light[k + 3] = 255; light[k + 2] = 255 * clamp((1 - tr * 1.3) * free * (1 - stone * 1.2) * (1 - ss(.5, .85, slope)) * (.45 + .55 * ss(-.3, .25, n + noise(x / 14, z / 14))), 0, 1);
   }
 }
+function lakeBiomes() {
+  for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) {
+    const x = (i + .5) / B * 2 * HALF - HALF, z = (j + .5) / B * 2 * HALF - HALF, k = (j * B + i) * 4, g = id(x, z), d = Math.min(Math.abs(tD[g]), xD[g]), main = Math.abs(tD[g]) <= xD[g], s = tS[g], n = noise(x / 5, z / 5), n2 = noise(x / 17, z / 17 + 30), slope = slopeAt(x, z) / 2, h = H[g];
+    const beach = 1 - ss(8, 17, shoreR(x, z) + n * 4), in_ = (a, b) => main ? ss(a - 8, a, s) * (1 - ss(b, b + 10, s)) : 0, on = 1 - ss(2.2, 4.4, d + n * .9);
+    const mud = clamp(in_(S.bog, S.bogEnd) * (1 - ss(4.5, 9, d + n * 1.5)) * 1.1, 0, 1), snow0 = ss(104, 124, h + n2 * 12), icy = in_(S.shelf, S.shelfEnd) + in_(S.ridge, S.ridgeEnd), ice = snow0 * on * Math.max(clamp(icy, 0, 1) * ss(.06, .24, noise(x / 8 + 4, z / 8)), ss(.32, .46, noise(x / 11 + 20, z / 11)) * .9);
+    const snow = snow0 * lerp(1, .55 + .45 * ss(.02, .28, noise(x / 15, z / 15 + 50)), on) * (1 - ss(.8, 1.2, slope) * (1 - on)) * (1 - ice);
+    const cliff = ss(.62, .95, slope + n * .08), stone = clamp(Math.max(cliff, beach * .9, ss(56, 96, h + n2 * 16) * .75 * (1 - on * .5), in_(S.stairs, S.stairs + 34) * (1 - ss(8, 16, d)), in_(S.slab, S.slabEnd) * (1 - ss(8, 16, d)), in_(S.plunge, S.plungeEnd) * .7 * (1 - ss(6, 14, d))), 0, 1) * (1 - mud) * (1 - snow0 * (1 - cliff));
+    const free = (1 - mud) * (1 - snow0), tr = on * free * (1 - stone * .55), litter = ss(-.25, .35, n2 + .1) * (1 - tr) * free * (1 - stone) * (1 - ss(50, 80, h));
+    bio[k] = litter * 255; bio[k + 1] = tr * 255; bio[k + 2] = mud * 255; bio[k + 3] = stone * 255; bio2[k] = 0; bio2[k + 1] = snow * 255; bio2[k + 2] = ice * 255; bio2[k + 3] = beach * (1 - mud) * 255;
+    light[k] = light[k + 1] = light[k + 3] = 255; light[k + 2] = 255 * clamp((1 - tr * 1.3) * free * (1 - stone * 1.2) * (1 - ss(.5, .85, slope)) * (.45 + .55 * ss(-.3, .25, n + noise(x / 14, z / 14))), 0, 1);
+  }
+}
+function lakeScatter() {
+  const r = rng(1313), addRock = rockAdder(r), R2 = () => r() < .5 ? -1 : 1, line = (n, a, b, w0, w1, s0, s1, sink = .35) => { for (let i = 0; i < n; i++) { const [x, z] = along(a + r() * (b - a), R2() * (w0 + r() * (w1 - w0))); addRock(x, z, s0 + r() * r() * s1, sink); } };
+  line(130, S.shore - 6, S.shoreEnd + 8, 0, 6, .14, .4, .4); line(190, S.beach, S.beach + 62, 0, 5.5, .28, .85); line(70, S.beach - 8, S.beach + 72, 6, 14, .8, 2.6, .4); line(80, S.stairs - 4, S.stairs + 40, 0, 5, .14, .34, .3); line(60, S.stairs - 10, S.stairs + 90, 5.5, 13, .6, 2.2, .4);
+  line(70, S.plunge, S.plungeEnd, 0, 4.5, .14, .34); line(60, S.plunge, S.plungeEnd, 4.5, 12, .5, 2, .4); line(120, S.cause + 4, S.causeEnd - 4, 0, 2.6, .12, .34, .45); line(70, S.cause, S.causeEnd, 3.2, 5.5, .4, .7, .3); // marker stones along both edges of the causeway
+  line(40, S.wash - 4, S.wash + 34, 0, 5, .16, .3); line(110, S.slab, S.slabEnd, 0, 8, .12, .5, .4); line(60, S.ledge - 6, S.ledgeEnd, 4.5, 11, .4, 1.8, .4); line(110, S.shelf - 10, S.shelfEnd + 10, 5, 12, .5, 2, .4); line(60, S.ridge - 10, S.ridgeEnd + 20, 4.5, 10, .3, 1.2, .4);
+  for (const l of spurs) for (let i = 0; i < 80; i++) { const p = l[(4 + r() * (l.length - 12)) | 0], o = R2() * (r() < .35 ? r() * 2.4 : 3.4 + r() * 6), k = Math.abs(o) < 2.6 ? .16 + r() * .32 : .4 + r() * r() * 1.8; addRock(p.x - p.tz * o, p.z + p.tx * o, k, .4); }
+  for (let i = 0; i < 150; i++) { const a = r() * 6.283, q = 78 + (r() * 2 - .6) * 9, x = 5 + Math.cos(a) * q * 1.5, z = -15 + Math.sin(a) * q; if (trailDist(x, z) > 5 && xD[id(x, z)] > 4.4) addRock(x, z, .3 + r() ** 2 * 2.6, .35); }
+  for (let i = 0; i < 620; i++) { const x = (r() * 2 - 1) * (HALF - 20), z = (r() * 2 - 1) * (HALF - 20), g = id(x, z); if (trailDist(x, z) < 4.8 || xD[g] < 4.4 || shoreR(x, z) < -6) continue; addRock(x, z, .3 + r() ** 3 * (H[g] > 60 ? 4.4 : 2.8), .4); }
+  addLogs([[0, .28, .1], [7, .36, -.18], [15, .42, .2]]);
+  plant(r, (x, z, h, c) => (.32 + .5 * c) * (1 - ss(66, 104, h + noise(x / 20, z / 20) * 14)) * (Math.hypot(x - 8, z + 12) < 14 ? .5 : ss(5, 13, shoreR(x, z))));
+}
 function rangeScatter() {
   const r = rng(909), addRock = rockAdder(r), R2 = () => r() < .5 ? -1 : 1, line = (n, a, b, w0, w1, s0, s1, sink = .35) => { for (let i = 0; i < n; i++) { const [x, z] = along(a + r() * (b - a), R2() * (w0 + r() * (w1 - w0))); addRock(x, z, s0 + r() * r() * s1, sink); } };
   line(70, S.ford - 24, S.ford + 40, 0, 7, .14, .3, .4); line(80, S.stairs - 4, S.stairs + 40, 0, 5, .14, .34, .3); line(170, S.chute, S.chute + 56, 0, 5.5, .28, .8); line(60, S.chute - 6, S.chute + 62, 6, 13, .8, 2.4, .4); line(240, S.scree - 4, S.scree + 76, 0, 11, .1, .26, .4);
@@ -452,5 +685,5 @@ export function track(x, z, a, wet) {
 }
 function mark(a, b, c, d) { dirty.x0 = Math.min(dirty.x0, a); dirty.z0 = Math.min(dirty.z0, b); dirty.x1 = Math.max(dirty.x1, c); dirty.z1 = Math.max(dirty.z1, d); }
 export const treeGrid = new Map();
-export function indexTrees() { treeGrid.clear(); for (const t of trees) { const k = (Math.floor(t.x / 8)) + ',' + Math.floor(t.z / 8); (treeGrid.get(k) || treeGrid.set(k, []).get(k)).push(t); } }
+export function indexTrees() { treeGrid.clear(); for (const t of [...trees, ...posts]) { const k = (Math.floor(t.x / 8)) + ',' + Math.floor(t.z / 8); (treeGrid.get(k) || treeGrid.set(k, []).get(k)).push(t); } }
 export function treesNear(x, z) { const o = [], a = Math.floor(x / 8), b = Math.floor(z / 8); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const l = treeGrid.get((a + i) + ',' + (b + j)); if (l) o.push(...l); } return o; }
