@@ -21,7 +21,13 @@ const NZ = 256, noise = (() => { const a = new Uint8Array(NZ * NZ * 4); let s = 
 const LIGHTS = THREE.ShaderChunk.lights_fragment_begin.replace(/RE_Direct\( directLight/g, 'if ( directLight.visible ) RE_Direct( directLight').replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.visible = lm_.r > .004; directLight.color *= lm_.r;');
 // a rough surface reflects a blur of the whole sky, which is already known from its ambient light
 const MAPS_ = THREE.ShaderChunk.lights_fragment_maps.replace('radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );', 'if ( material.roughness > .72 ) radiance += iblIrradiance * RECIPROCAL_PI; else radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );');
+// the crust's raised plate edges, worked out once as a repeating 32 by 32 cell picture: doing it for every pixel cost a third of the frame
+const saltMap = () => { const N = 1024, C = 32, k = C / N, a = new Uint8Array(N * N), h = (x, y, q) => { const v = Math.sin(x * 127.1 + y * 311.7 + q * 74.7) * 43758.5453; return (v - Math.floor(v)) * .8 + .1; }, X = new Float32Array(C * C), Y = new Float32Array(C * C); for (let i = 0; i < C * C; i++) { X[i] = h(i % C, i / C | 0, 1); Y[i] = h(i % C, i / C | 0, 2); }
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const u = (i + .5) * k, v = (j + .5) * k, cx = u | 0, cy = v | 0; let p = 9, q = 9; for (let y = -1; y < 2; y++) for (let x = -1; x < 2; x++) { const c = (cy + y & 31) * C + (cx + x & 31), dx = cx + x + X[c] - u, dy = cy + y + Y[c] - v, d = dx * dx + dy * dy; if (d < p) { q = p; p = d; } else if (d < q) q = d; } let e = (.13 - Math.sqrt(q) + Math.sqrt(p)) / .11; e = e < 0 ? 0 : e > 1 ? 1 : e; a[j * N + i] = e * e * (3 - 2 * e) * 255; }
+  const t = new THREE.DataTexture(a, N, N, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; };
+const plain = new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat); plain.needsUpdate = true; let crust = null;
 export const U = {
+  uSalt: { value: plain },
   uN: { value: noise },
   uH: { value: null }, uC: { value: null }, uS: { value: null }, uWater: { value: 0 }, uMapK: { value: 0 }, uMapX: { value: 0 }, uB: { value: null }, uL: { value: null }, uDiff: { value: null }, uNrm: { value: null },
   uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() }, uFogC: { value: new THREE.Color() }, uFogSun: { value: new THREE.Color() }, uFogD: { value: .003 }, uFocus: { value: new THREE.Vector3() }, uIn: { value: 0 }, uAmb: { value: new THREE.Color(0) }, uMist: { value: new THREE.Vector2(0, 0) }, uUG: { value: new THREE.Color(0) }, uUGp: { value: new THREE.Vector4(0, 0, 0, 1) }, uUGs: { value: new THREE.Vector3(2, .8, 0) }
@@ -30,7 +36,7 @@ export function makeWorldTextures() {
   U.uH.value = data(H, N, { f: THREE.RedFormat, t: THREE.FloatType, min: THREE.NearestFilter, mag: THREE.NearestFilter });
   U.uC.value = data(ctrl, N); U.uB.value = data(bio, B); U.uS.value = data(bio2, B); refreshWorld(); U.uL.value = data(light, B);
 }
-export function refreshWorld() { for (const k of ['uH', 'uC', 'uB', 'uS', 'uL']) if (U[k].value) U[k].value.needsUpdate = true; U.uWater.value = WATER; U.uMapX.value = { salt: 1, bloom: 2, leh: 3, nubra: 4, pangong: 5, moriri: 6 }[MAP] || 0; U.uMapK.value = MAP === 'salt' || cur.ladakh ? 2 : MAP === 'bloom' ? -1 : MAP === 'frontier' ? 1 : MAP === 'range' || MAP === 'lake' ? -1 : MAP === 'mesa' ? 2 : MAP === 'fire' ? 3 : MAP === 'ice' ? -2 : MAP === 'jungle' ? -3 : MAP === 'coast' ? -4 : 0; U.uMist.value.set(...(cur.mist || [0, 0])); dirty.x0 = dirty.z0 = N; dirty.x1 = dirty.z1 = 0; }
+export function refreshWorld() { for (const k of ['uH', 'uC', 'uB', 'uS', 'uL']) if (U[k].value) U[k].value.needsUpdate = true; U.uWater.value = WATER; if (MAP === 'salt') U.uSalt.value = crust ||= saltMap(); U.uMapX.value = { salt: 1, bloom: 2, leh: 3, nubra: 4, pangong: 5, moriri: 6 }[MAP] || 0; U.uMapK.value = MAP === 'salt' || cur.ladakh ? 2 : MAP === 'bloom' ? -1 : MAP === 'frontier' ? 1 : MAP === 'range' || MAP === 'lake' ? -1 : MAP === 'mesa' ? 2 : MAP === 'fire' ? 3 : MAP === 'ice' ? -2 : MAP === 'jungle' ? -3 : MAP === 'coast' ? -4 : 0; U.uMist.value.set(...(cur.mist || [0, 0])); dirty.x0 = dirty.z0 = N; dirty.x1 = dirty.z1 = 0; }
 export const LAYERS = ['forrest_ground_01', 'forest_leaves_03', 'rocky_trail_02', 'brown_mud_03', 'rock_face_03', 'rocky_trail', 'aerial_beach_01', 'snow_02', 'river_small_rocks'];
 async function image(url) { const i = new Image(); i.src = url; await i.decode(); return i; }
 export async function loadTextures(progress, size) {
@@ -56,7 +62,7 @@ export function uploadDirty(renderer) {
   d.x0 = d.z0 = N; d.x1 = d.z1 = 0;
 }
 export const GLSL = /*glsl*/`
-uniform highp sampler2D uH; uniform sampler2D uC,uB,uL,uS,uN; uniform float uTime,uWater,uMapK,uMapX; uniform vec3 uSunDir,uSunCol,uFogC,uFogSun,uFocus; uniform float uFogD,uIn; uniform vec3 uAmb; uniform vec2 uMist;
+uniform highp sampler2D uH; uniform sampler2D uC,uB,uL,uS,uN,uSalt; uniform float uTime,uWater,uMapK,uMapX; uniform vec3 uSunDir,uSunCol,uFogC,uFogSun,uFocus; uniform float uFogD,uIn; uniform vec3 uAmb; uniform vec2 uMist;
 const float HALF=${HALF.toFixed(2)}, CELL=${CELL.toFixed(2)};
 vec2 wuv(vec2 p){return (p+HALF)/(2.*HALF);}
 float hAt(ivec2 i){return texelFetch(uH,clamp(i,ivec2(0),ivec2(${N - 1})),0).r;}
@@ -67,7 +73,7 @@ float vnp(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(
 float h31(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
 float vn3(vec3 p){vec3 i=floor(p),f=p-i;f=f*f*(3.-2.*f);vec2 u=i.xy+vec2(37.,17.)*i.z+f.xy+.5;return mix(textureLod(uN,u/256.,0.).r,textureLod(uN,(u+vec2(37.,17.))/256.,0.).r,f.z);}
 // salt crust: flat plates with raised white edges
-vec3 salt_(vec2 p,float k,out float e){vec2 q=p*.62+vec2(vn(p*.5),vn(p*.5+9.))*.7,i=floor(q),f=q-i;float a=9.,b=9.;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 g=vec2(x,y),o=vec2(h21(i+g),h21(i+g+37.))*.8+.1;float d=length(g+o-f);if(d<a){b=a;a=d;}else b=min(b,d);}e=smoothstep(.13,.02,b-a);return mix(vec3(.6,.585,.55),vec3(.8,.79,.77),vn(p*2.7)*.5+vn(p*.21)*.5)*(.86+.2*k)+e*.16;}
+vec3 salt_(vec2 p,float k,out float e){e=texture2D(uSalt,(p*.62+vec2(vn(p*.5),vn(p*.5+9.))*.7)/32.).r;return mix(vec3(.6,.585,.55),vec3(.8,.79,.77),vn(p*2.7)*.5+vn(p*.21)*.5)*(.86+.2*k)+e*.16;}
 // glacier ice: blue where it is steep and deep, bands of old snow, frosted on top
 vec3 berg_(vec3 p,vec3 n){float b=vn(vec2(p.y*.9+vn(p.xz*.16)*4.,7.)),k=vn(p.xz*.7+p.y*.8)*.6+vn(p.xz*2.3-p.y*2.)*.4;vec3 c=mix(vec3(.025,.17,.33),vec3(.2,.52,.68),b*.34+k*.6);c=mix(c,vec3(.42,.66,.76),smoothstep(.6,.86,b)*(.12+.38*k));return mix(c,vec3(.7,.79,.87),smoothstep(.55,.9,n.y+k*.2-.1)*.75);}
 // jungle sandstone and sea-cliff basalt: streaks run down the wall, green grows on every ledge

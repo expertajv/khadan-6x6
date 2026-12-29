@@ -4,7 +4,7 @@ A realistic 3D off-road driving game that runs in the browser. Read the ground, 
 
 **Play it:** https://expertajv.github.io/khadan-6x6/
 
-It needs a desktop browser with WebGL 2 (Chrome, Edge, Brave, Safari or Firefox) and an internet connection. Phones get touch buttons, but the game is built for a computer.
+It needs a desktop browser with WebGL 2 (Chrome, Edge, Brave, Safari or Firefox) and an internet connection. On an iPad, tablet or phone touch controls appear by themselves: a steering slider, pedals that press harder the higher you touch them, handbrake, gears and buttons for lights, horn, repair and the drive systems. Drag to look around, pinch to zoom.
 
 ## What's in it
 - **Seven vehicles:** Nomad 4x4 (a long-distance wagon), Desert racer (650 hp and half a metre of wheel travel), 6x6 pickup, 8x8 hauler, monster truck, Ridge 4x4 (an open jeep) and Titan 6x6 (21 tonnes of armour on tyres as tall as a door), each with its own parts, cabin and records
