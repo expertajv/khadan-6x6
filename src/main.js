@@ -14,6 +14,7 @@ import { VEHICLES, FLEET } from './vehicles.js';
 import { Damage, LEVELS } from './damage.js';
 import { Career, MISSIONS, missionBuild, rupees } from './career.js';
 import { bigMap } from './bigmap.js';
+import { readPad, Pick, Steady, shape, KeySteer, KeyPedal } from './pad.js';
 import { Run, results, boardHTML } from './missions.js';
 
 const $ = id => document.getElementById(id), { clamp, lerp, sample, P, H } = T;
@@ -128,11 +129,23 @@ canvas.onpointerdown = e => { drag.pt.set(e.pointerId, [e.clientX, e.clientY]); 
 canvas.onpointermove = e => { const q = drag.pt.get(e.pointerId); if (!q) return; const two = drag.pt.size > 1 && [...drag.pt.values()], gap = () => Math.hypot(two[0][0] - two[1][0], two[0][1] - two[1][1]), d0 = two && gap(), dx = e.clientX - q[0], dy = e.clientY - q[1]; q[0] = e.clientX; q[1] = e.clientY; drag.idle = 0; if (two) { const d1 = gap(); if (d0 > 10 && d1 > 10) drag.zoom = clamp(drag.zoom * d0 / d1, .45, 2.6); return; } drag.yaw -= dx * .006; drag.pitch = clamp(drag.pitch + dy * .005, -.9, 1.1); };
 canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = e => { drag.pt.delete(e.pointerId); }; canvas.addEventListener('wheel', e => { e.preventDefault(); drag.zoom = clamp(drag.zoom * Math.exp(e.deltaY * .001), .45, 2.6); }, { passive: false });
 const pad = { b: [] };
-function readInput() {
-  let st = (K.KeyA || K.ArrowLeft ? 1 : 0) - (K.KeyD || K.ArrowRight ? 1 : 0) || -Math.sign(touch.s || 0) * Math.abs(touch.s || 0) ** 1.35, th = K.KeyW || K.ArrowUp ? 1 : touch.g || 0, br = K.KeyS || K.ArrowDown ? 1 : touch.b || 0, hb = !!(K.Space || touch.h), cl = K.ShiftLeft || K.ShiftRight || touch.c ? 1 : 0;
-  let g = null; try { g = [...(navigator.getGamepads?.() || [])].find(Boolean); } catch { }
-  if (g) { const a = g.axes[0] || 0; if (Math.abs(a) > .12) st = -a; th = Math.max(th, g.buttons[7]?.value || 0); br = Math.max(br, g.buttons[6]?.value || 0); hb ||= !!g.buttons[0]?.pressed; if (g.buttons[10]?.pressed) cl = 1; if (Math.abs(g.axes[2] || 0) > .15) { drag.yaw -= g.axes[2] * .04; drag.idle = 0; } const map = { 1: camera, 3: recover, 4: low, 2: winch, 12: () => lock(0), 14: () => lock(1), 13: () => lock(2), 15: () => lock(3), 5: () => shift(1), 4: () => shift(-1), 11: ignite, 9: () => pause(true) }; for (const i in map) { const d = !!g.buttons[i]?.pressed; if (d && !pad.b[i]) map[i](); pad.b[i] = d; } }
-  truck.input.steer = st; truck.input.throttle = lerp(truck.input.throttle, th, th > truck.input.throttle ? .05 * (truck.veh.lag || 1) : .16); truck.input.brake = lerp(truck.input.brake, br, .13); if (truck.input.brake < .02 && !br) truck.input.brake = 0; truck.input.hand = hb; truck.clutch = cl;
+const pads = new Pick(), tilt = new Steady(), keyS = new KeySteer(), keyG = new KeyPedal(), keyB = new KeyPedal(), FOX = /Firefox/.test(navigator.userAgent);
+const PADMAP = { 1: camera, 3: recover, 8: low, 2: winch, 12: () => lock(0), 14: () => lock(1), 13: () => lock(2), 15: () => lock(3), 5: () => shift(1), 4: () => shift(-1), 11: ignite, 9: () => pause(true) };
+const TURNS = { KeyA: 1, ArrowLeft: 1, KeyD: -1, ArrowRight: -1 }; for (const n of ['keydown', 'keyup']) addEventListener(n, e => { if (TURNS[e.code] && !e.repeat) keyS.edge(TURNS[e.code], n === 'keydown', e.timeStamp); });
+function readInput(dt = 1 / 60) {
+  dt = clamp(dt, .001, .1);
+  const ks = keyS.step((K.KeyA || K.ArrowLeft ? 1 : 0) - (K.KeyD || K.ArrowRight ? 1 : 0), dt, performance.now()), kg = keyG.step(!!(K.KeyW || K.ArrowUp), dt), kb = keyB.step(!!(K.KeyS || K.ArrowDown), dt);
+  let st = ks || -Math.sign(touch.s || 0) * Math.abs(touch.s || 0) ** 1.35, th = kg || touch.g || 0, br = kb || touch.b || 0, hb = !!(K.Space || touch.h), cl = K.ShiftLeft || K.ShiftRight || touch.c ? 1 : 0, quick = false;
+  let g = null; try { g = pads.of(navigator.getGamepads?.() || []); } catch { }
+  if (g) {
+    const p = readPad(g, FOX), a = tilt.step(shape(p.steer, p.dead), dt); if (!ks && !touch.s && Math.abs(a) > .001) { st = -a; quick = true; }
+    if (p.gas > th) { th = p.gas; quick = true; } if (p.brake > br) { br = p.brake; quick = true; }
+    hb ||= p.down.has(0); if (p.down.has(10)) cl = 1; if (Math.abs(p.look) > .15) { drag.yaw -= p.look * 2.4 * dt; drag.idle = 0; }
+    for (const i in PADMAP) { const d = p.down.has(+i); if (d && !pad.b[i]) PADMAP[i](); pad.b[i] = d; }
+  }
+  const I = truck.input, go = (v, to, rate) => v + (to - v) * (1 - Math.exp(-dt * rate)); I.steer = st; I.quick = quick;
+  I.throttle = go(I.throttle, th, th > I.throttle ? (quick ? 9 : 3.1) * (truck.veh.lag || 1) : 10.5); I.brake = go(I.brake, br, quick ? 18 : 8.4);
+  if (I.brake < .02 && !br) I.brake = 0; I.hand = hb; truck.clutch = cl;
 }
 // ---------- run ----------
 let msgT = 0; const TAPS = [['Press R to recover', 'Tap the recover button'], ['press F to hook the winch', 'tap Winch to hook on'], ['Hold the clutch (Shift)', 'Hold Clutch'], ['then press I', 'then tap Start engine'], ['. K and J still change gear when you want', ''], ['Manual: K up, J down', 'Manual: + up, − down'], ['hold Shift, then K or J', 'hold Clutch, then + or −']];
@@ -264,7 +277,7 @@ function pace(real) {
 }
 function frame(dt) {
   if (S.state === 'load') return; if (S.state === 'garage') { U.uTime.value += dt; return garageFrame(dt); }
-  const play = S.state === 'play'; U.uTime.value += dt; if (play) { readInput(); if (S.cp < goals().length) S.t += dt; } else { if (touch.g || touch.b || touch.s || touch.h || touch.c) letGo(); truck.input = { throttle: 0, brake: 0, steer: S.state === 'start' ? .5 : 0, hand: true }; }
+  const play = S.state === 'play'; U.uTime.value += dt; if (play) { readInput(dt); if (S.cp < goals().length) S.t += dt; } else { if (touch.g || touch.b || touch.s || touch.h || touch.c) letGo(); truck.input = { throttle: 0, brake: 0, steer: S.state === 'start' ? .5 : 0, hand: true }; }
   if (S.state !== 'menu') { truck.update(dt); effects(dt); wreck.update(dt, play); fx.update(dt, (x, z) => sample(P, x, z)); }
   if (!isFinite(truck.p[0])) putAt(6);
   if (S.mission && (play || S.state === 'done')) { const q = S.mission.update(dt, truck, S, wreck); if (play && q) { if (q.startsWith('failed')) { sound.tone(200, .5, .1); return failMission(q.slice(8)); } sound.tone(660, .18, .12); setTimeout(() => sound.tone(990, .3, .12), 130); if (q === 'done') return finish(); msg(S.mission.m.kind === 'collect' ? 'Beacon collected' : S.mission.stuck ? 'Stop, face it and press F to hook the winch' : goals()[S.cp - 1].name + ' reached', 3); showCP(); } }
@@ -308,7 +321,7 @@ async function boot(saved) {
   const btn = (host, names, f) => { host.innerHTML = names.map(n => `<button>${n}</button>`).join(''); [...host.children].forEach((b, i) => b.onclick = () => f(names[i], i)); };
   $('cars').innerHTML = FLEET.map(k => [k, VEHICLES[k]]).map(([k, v]) => `<button data-v="${k}">${v.name}</button>`).join(''); [...$('cars').children].forEach(b => b.onclick = () => { if (S.state === 'start') applyBuild(vehicleBuild(b.dataset.v)); });
   for (const h of ['maps', 'mmaps']) { $(h).innerHTML = Object.entries(T.MAPS).map(([k, m]) => `<button data-m="${k}"><b>${m.name}</b>${m.extreme ? ' <small>extreme</small>' : m.hard ? ' <small>hard</small>' : ''}</button>`).join(''); [...$(h).children].forEach(b => b.onclick = () => { if (b.dataset.m !== S.map) loadMap(b.dataset.m); }); }
-  $('help').innerHTML = [['Drive', 'W A S D or arrows'], ['Handbrake', 'Space'], ['Camera', 'C'], ['Look around', 'Drag, scroll to zoom'], ['Diff locks', '1, 2, 3, 4'], ['Winch on, off', 'F'], ['Low range', 'G'], ['Gearbox type', 'V'], ['Gear up, down', 'K, J, also in Automatic'], ['Hill descent', 'Y'], ['Clutch', 'Hold Shift'], ['Start engine', 'I'], ['Tyre pressure', 'Z, X'], ['Lights, light bar', 'L'], ['Look left, right', 'Q, E'], ['Horn', 'N'], ['Garage', 'B'], ['Time of day', 'T'], ['Recover (+15 s)', 'R'], ['Repair (+30 s)', 'H'], ['Gamepad', 'Triggers and left stick'], ['Gamepad gears', 'Bumpers, clutch on left stick'], ['Full map', 'M'], ['Sound', 'O'], ['Touch', 'Slide to steer, higher on a pedal presses harder'], ['Touch camera', 'Drag to look, pinch to zoom']].map(r => `<div><dt>${r[0]}</dt><dd>${r[1]}</dd></div>`).join('');
+  $('help').innerHTML = [['Drive', 'W A S D or arrows'], ['Handbrake', 'Space'], ['Camera', 'C'], ['Look around', 'Drag, scroll to zoom'], ['Diff locks', '1, 2, 3, 4'], ['Winch on, off', 'F'], ['Low range', 'G'], ['Gearbox type', 'V'], ['Gear up, down', 'K, J, also in Automatic'], ['Hill descent', 'Y'], ['Clutch', 'Hold Shift'], ['Start engine', 'I'], ['Tyre pressure', 'Z, X'], ['Lights, light bar', 'L'], ['Look left, right', 'Q, E'], ['Horn', 'N'], ['Garage', 'B'], ['Time of day', 'T'], ['Recover (+15 s)', 'R'], ['Repair (+30 s)', 'H'], ['Gamepad', 'Left stick or tilt steers, triggers press as far as you pull'], ['Gamepad gears', 'Bumpers, clutch on left stick press'], ['Gamepad low range', 'Select or Create'], ['Full map', 'M'], ['Sound', 'O'], ['Touch', 'Slide to steer, higher on a pedal presses harder'], ['Touch camera', 'Drag to look, pinch to zoom']].map(r => `<div><dt>${r[0]}</dt><dd>${r[1]}</dd></div>`).join('');
   const tex = loadTextures(p => progress(.7 + p * .2, 'Loading ground textures'), coarse ? 512 : 1024); tex.catch(() => { });
   if (saved?.map) S.map = saved.map; await T.generate(progress, S.map); progress(.72, 'Loading ground textures'); const t = await tex; T.indexTrees(); T.bakeOcclusion(); makeWorldTextures(); await document.fonts?.load?.('40px "Saira Stencil One"').catch(() => { }); progress(.92, 'Planting the forest'); await T.breathe();
   world = buildWorld(renderer, scene, t); scene.add(world.motes = motes()); world.populate(); refreshWorld(); truck = new Truck(); applyBuild(S.mode === 'career' ? myBuild() : S.build); fx = makeFX(scene); wreck = new Damage(scene, fx, sound, t => { if (S.state === 'play') msg(t); }); wreck.level = S.dmg; wreck.bind(model, truck); setQuality(S.quality); setTime(S.time);

@@ -127,7 +127,7 @@ export class Truck {
     const ux = m[1], uy = m[4], uz = m[7], R = this.R, com = this.com, pf = clamp((2.6 - this.pressure) / 1.8, 0, 1);
     this.sway += clamp((this.low && Math.abs(this.speed) < 7 ? 1 : 0) - this.sway, -3 * h, h); // low range releases the front anti-roll bar so the axle can follow the rocks
     this.speed = v[0] * m[2] + v[1] * m[5] + v[2] * m[8]; const spd = Math.hypot(v[0], v[1], v[2]);
-    const maxS = lerp(.62, .16, clamp(Math.abs(this.speed) / 22, 0, 1)), tgt = this.input.steer * maxS; { const k = h * .95 * this.stq * (this.veh.rate || 1); this.steer += clamp(tgt - this.steer, -k, k); }
+    const maxS = lerp(.62, .16, clamp(Math.abs(this.speed) / 22, 0, 1)), tgt = this.input.steer * maxS; { const k = h * (this.input.quick ? 1.7 : .95) * this.stq * (this.veh.rate || 1); this.steer += clamp(tgt - this.steer, -k, k); }
     const V0 = this.veh, sc = this.sc, R0 = V0.R0, ks = 64000 * sc * .165 / V0.def * this.spring, q0 = R0 - this.lift - V0.def / this.spring, qb = this.bump, mh = this.hubM, ty3 = this.tyre, ww = R / .5, kt = (150000 + 150000 * this.pressure) * sc, Nref = 10464 * sc, last = V0.axles.length - 1, n2 = this.wheels.length, rear = this.rsteer ? -.45 * (1 - ss(3, 9, Math.abs(this.speed))) : 0;
     for (const w of this.wheels) { const R = this.R * w.rk;
       const sf = w.a === last && rear ? rear : V0.steer[w.a], st = sf ? this.steer * sf * (1 + w.side * this.steer * sf * .28) + w.toe : w.toe; w.steer = st; const cs = Math.cos(st), sn = Math.sin(st);
