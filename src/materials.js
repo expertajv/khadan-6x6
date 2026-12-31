@@ -18,7 +18,7 @@ const NZ = 256, noise = (() => { const a = new Uint8Array(NZ * NZ * 4); let s = 
    #endif
    ` + c.slice(b); }
 // lights that add nothing (lamps switched off, ground already baked dark) are skipped instead of multiplied by zero
-const LIGHTS = THREE.ShaderChunk.lights_fragment_begin.replace(/RE_Direct\( directLight/g, 'if ( directLight.visible ) RE_Direct( directLight').replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.visible = lm_.r > .004; directLight.color *= lm_.r;');
+const LIGHTS = THREE.ShaderChunk.lights_fragment_begin.replace(/RE_Direct\( directLight/g, 'if ( directLight.visible ) RE_Direct( directLight').replace('getSpotLightInfo( spotLight, geometryPosition, directLight );', 'if ( spotLight.color.r + spotLight.color.g > 0. ) getSpotLightInfo( spotLight, geometryPosition, directLight ); else { directLight.visible = false; directLight.color = vec3( 0. ); directLight.direction = vec3( 0., 1., 0. ); }').replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.visible = lm_.r > .004; directLight.color *= lm_.r;');
 // a rough surface reflects a blur of the whole sky, which is already known from its ambient light
 const MAPS_ = THREE.ShaderChunk.lights_fragment_maps.replace('radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );', 'if ( material.roughness > .72 ) radiance += iblIrradiance * RECIPROCAL_PI; else radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );');
 // the crust's raised plate edges, worked out once as a repeating 32 by 32 cell picture: doing it for every pixel cost a third of the frame
@@ -39,13 +39,14 @@ export function makeWorldTextures() {
 export function refreshWorld() { for (const k of ['uH', 'uC', 'uB', 'uS', 'uL']) if (U[k].value) U[k].value.needsUpdate = true; U.uWater.value = WATER; if (MAP === 'salt') U.uSalt.value = crust ||= saltMap(); U.uMapX.value = { salt: 1, bloom: 2, leh: 3, nubra: 4, pangong: 5, moriri: 6 }[MAP] || 0; U.uMapK.value = MAP === 'salt' || cur.ladakh ? 2 : MAP === 'bloom' ? -1 : MAP === 'frontier' ? 1 : MAP === 'range' || MAP === 'lake' ? -1 : MAP === 'mesa' ? 2 : MAP === 'fire' ? 3 : MAP === 'ice' ? -2 : MAP === 'jungle' ? -3 : MAP === 'coast' ? -4 : 0; U.uMist.value.set(...(cur.mist || [0, 0])); dirty.x0 = dirty.z0 = N; dirty.x1 = dirty.z1 = 0; }
 export const LAYERS = ['forrest_ground_01', 'forest_leaves_03', 'rocky_trail_02', 'brown_mud_03', 'rock_face_03', 'rocky_trail', 'aerial_beach_01', 'snow_02', 'river_small_rocks'];
 async function image(url) { const i = new Image(); i.src = url; await i.decode(); return i; }
+const letGo = t => { t.image.data = null; };
 export async function loadTextures(progress, size) {
   const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d', { willReadFrequently: true }); let done = 0; const total = LAYERS.length * 2 + 2;
   const tick = () => progress(++done / total);
   const pack = async (suffix, srgb) => { const a = new Uint8Array(size * size * 4 * LAYERS.length);
     const im = await Promise.all(LAYERS.map(n => image(`tex/${n}${suffix}.jpg`).then(i => (tick(), i))));
     im.forEach((i, k) => { g.drawImage(i, 0, 0, size, size); a.set(g.getImageData(0, 0, size, size).data, k * size * size * 4); });
-    const t = new THREE.DataArrayTexture(a, size, size, LAYERS.length); t.format = THREE.RGBAFormat; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; };
+    const t = new THREE.DataArrayTexture(a, size, size, LAYERS.length); t.format = THREE.RGBAFormat; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; t.onUpdate = letGo; return t; }; // once on the graphics card, the 37 MB copy in memory is let go
   U.uDiff.value = await pack('', true); U.uNrm.value = await pack('_n', false);
   const single = async (n, srgb) => { const t = new THREE.Texture(await image(`tex/${n}.jpg`)); tick(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 4; t.needsUpdate = true; return t; };
   return { bark: await single('pine_bark', true), barkN: await single('pine_bark_n', false) };

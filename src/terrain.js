@@ -494,7 +494,7 @@ export async function generate(progress, name = 'valley') {
   cur.biomes(); await breathe();
   cur.scatter(); finds.length = 0; if (cur.finds) finds.push(...cur.finds(S));
   await breathe();
-  normals(0, 0, N, N);
+  normals(0, 0, N, N); xD = xY = null; // 33 MB of work space
   progress(.7, 'Placing rocks and trees'); await breathe();
 }
 

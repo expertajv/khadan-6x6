@@ -28,6 +28,7 @@ const career = new Career(store), goals = () => S.mission ? S.mission.goals : T.
 const canvas = $('gl'), sound = new Sound(); sound.on = S.sound;
 let renderer; try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); } catch (e) { $('load').textContent = 'This browser could not start 3D graphics (WebGL 2). Try a current version of Chrome, Edge or Safari.'; throw e; }
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.NoToneMapping; renderer.info.autoReset = false;
+canvas.addEventListener('webglcontextrestored', () => location.reload()); // the graphics chip was reset: the drive is saved, so start the page afresh
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(52, 1, .25, 5200);
 const progress = (p, t) => { $('bar').firstElementChild.style.width = (p * 100).toFixed(0) + '%'; if (t) $('load').textContent = t; };
 let world, truck, model, fx, composer, final, rpass, shop, garage, wreck, scale = 1;
@@ -42,7 +43,7 @@ void main(){vec2 px=1./uRes;vec3 c=texture2D(tDiffuse,v).rgb;vec3 bl=(texture2D(
 if(uVol>0.)c+=air();if(uGlow>0.)c+=texture2D(tGlow,v).rgb*uGlow;c=min(c,vec3(60.));c=aces(c*uExp*1.55);float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,1.08);c=mix(c,c*c*(3.-2.*c),.18);vec2 q=v-.5;c*=1.-dot(q,q)*.55;c=pow(c,vec3(1./2.2));
 float g=fract(sin(dot(gl_FragCoord.xy+fract(uT)*61.,vec2(12.9898,78.233)))*43758.5453);c+=(g-.5)*.014;gl_FragColor=vec4(c,1.);}` };
 function setQuality(name) {
-  S.quality = name; store.set('quality', name); const q = QUAL[name]; world.setGrass(q.grass); world.fern.visible = world.peb.visible = q.grass > 0; world.forest.near = q.near; world.mirrorSize = { Low: .3, Medium: .4 }[name] || .7; const sh = world.sun.shadow; if (sh.mapSize.x !== q.sh) { sh.mapSize.set(q.sh, q.sh); sh.map?.dispose(); sh.map = null; }
+  warmed = 0;  S.quality = name; store.set('quality', name); const q = QUAL[name]; world.setGrass(q.grass); world.fern.visible = world.peb.visible = q.grass > 0; world.forest.near = q.near; world.mirrorSize = { Low: .3, Medium: .4 }[name] || .7; const sh = world.sun.shadow; if (sh.mapSize.x !== q.sh) { sh.mapSize.set(q.sh, q.sh); sh.map?.dispose(); sh.map = null; }
   const sc_ = rpass?.scene || scene; composer?.dispose(); composer = rpass = final = new Picture(renderer, sc_, cam, { samples: q.aa, glow: q.bloom, finish: FINAL, beams: q.beams }); composer.world = scene; composer.before = () => { const bare = T.MAP === 'salt'; if (world.ground.level !== (bare ? 128 : 160)) { world.ground.detail(bare ? 128 : 160); world.ground.cull(cam); } /* open salt: no grass, and far rows of ground would be thinner than a pixel */ if (world.grass) world.grass.visible = !bare; world.fern.visible = !bare && QUAL[S.quality].grass > 0; world.reflect(cam, [model.root], model); }; composer.sun = world.sun; if (composer.beams) { composer.beams.on = S.beams; composer.beams.time(S.time); } fx.rate = q.bits; final.uniforms = final.fin.uniforms; scale = 1; ceil = 1; hold = 5; size();
   document.querySelectorAll('#mq button').forEach(b => b.setAttribute('aria-pressed', b.textContent === name));
 }
@@ -261,14 +262,14 @@ function hud() {
   const deg = a => Math.round(a * 57.3), tilt = Math.abs(truck.roll) > .5; r.fillStyle = tilt ? '#ff6a4c' : '#f2ebdc'; r.fillText(`Tilt ${Math.abs(deg(truck.roll))}°`, 80, 330); r.fillStyle = '#f2ebdc'; r.fillText(`${truck.pitch >= 0 ? 'Climb' : 'Descent'} ${Math.abs(deg(truck.pitch))}°`, 210, 330);
 }
 // ---------- loop ----------
-let last = 0, frames = 0, fT = 0, late = 0, strikes = 0, flipT = 0, steady = 0, ceil = 1, hold = 5, raised = 0, fpsT = 0, fpsN = 0;
+let rest = 0, armT = 0, warmed = 0, last = 0, frames = 0, fT = 0, late = 0, strikes = 0, flipT = 0, steady = 0, ceil = 1, hold = 5, raised = 0, fpsT = 0, fpsN = 0;
 function tick(now) {
-  requestAnimationFrame(tick); const real = (now - last) / 1000 || .016; last = now; pace(real); frame(Math.min(.05, real));
+  requestAnimationFrame(tick); if (S.state === 'menu' && ++rest % 4 && !drag.on) return; const real = (now - last) / 1000 || .016; last = now; pace(real); frame(Math.min(.05, real));
 }
 // Keep 60 frames a second: step the picture size down as soon as frames run late, and back up carefully when there is room.
 function pace(real) {
   if (S.fps) { fpsT += real; fpsN++; if (fpsT > .5) { set('cpn', `${(fpsN / fpsT).toFixed(0)} fps · ${(scale * 100).toFixed(0)}% picture`); fpsT = fpsN = 0; } }
-  if (real > .25 || S.fix || S.state === 'load') { fT = frames = late = 0; return; } fT += real; frames++; if (real > .0195) late++; if (fT < .6) return;
+  if (real > .25 || S.fix || S.state === 'load' || S.state === 'menu') { fT = frames = late = 0; return; } fT += real; frames++; if (real > .0195) late++; if (fT < .6) return;
   const ms = fT / frames * 1000, bad = late / frames; fT = frames = late = 0; const low = T.MAP === 'salt' ? .45 : coarse ? .5 : .55; raised += .6; // the salt has no trees to hide the ground, so give it more room
   // two bad readings in a row, or one that is clearly too slow: a single hiccup from another program should not blur the picture
   const slow = ms > 16.95 && bad > .03; strikes = slow ? strikes + (ms > 18.5 ? 2 : 1) : 0;
@@ -287,9 +288,9 @@ function frame(dt) {
   if (play) { const l = logOf(S.build.veh); l.km += Math.abs(truck.speed) * dt / 1000; if ((saveT += dt) > 5) { saveT = 0; saveDrive(); }
     if (frameN % 12 === 0) { const c = center(); for (const f of T.finds) if (!career.found.has(f.id) && Math.hypot(f.x - c[0], f.z - c[2]) < 8.5) { career.find(f.id, 40000); f.mark?.(); sound.tone(520, .2, .12); setTimeout(() => sound.tone(780, .35, .12), 140); msg(`${f.name} found: ${T.finds.filter(q => career.found.has(q.id)).length} of ${T.finds.length}, ${rupees(40000)} earned`, 4); } } }
   if (msgT > 0 && (msgT -= dt) <= 0) $('msg').classList.remove('on');
-  model.sync(truck); { const fp = S.cam === 1 && play || S.cam === 1 && S.state === 'menu'; model.driver.far(!fp && S.state !== 'start'); model.driver.update(dt, truck, fp); model.screen.show(fp); if (fp) { model.screen(dt, truck, S.build.mud / 100); model.swing(dt, truck); } } model.lights(S.lamp, truck.input.brake > .1 && !truck.reverse || truck.input.hand, truck.reverse); if (composer.beams) composer.beams.aim(model); cameraUpdate(dt);
+  model.sync(truck); { const fp = S.cam === 1 && play || S.cam === 1 && S.state === 'menu'; model.driver.far(!fp && S.state !== 'start'); armT += dt; if (fp || S.state === 'start' || frameN % 2) { model.driver.update(armT, truck, fp); armT = 0; } model.screen.show(fp); if (fp) { model.screen(dt, truck, S.build.mud / 100); model.swing(dt, truck); } } model.lights(S.lamp, truck.input.brake > .1 && !truck.reverse || truck.input.hand, truck.reverse); if (composer.beams) composer.beams.aim(model); cameraUpdate(dt);
   const c = center(); U.uUGp.value.set(c[0], c[2], ...(h => [Math.sin(h), Math.cos(h)])(Math.atan2(truck.m[2], truck.m[8]))); U.uFocus.value.copy(S.cam === 3 && play ? look : cam.position).lerp(v1.set(...c), .55); v1.set(...c); world.ground.follow(U.uFocus.value); world.followSun(v1); uploadDirty(renderer);
-  world.ground.cull(cam); if (frameN++ % 4 === 0) { world.forest.update(cam, dt * 4); world.rocksUpdate(cam); } if (play && frameN % 3 === 0) hud(); if (play && frameN % 2 === 0) sound.update(dt * 2, truck, S.cam === 1, S.time !== 'Night'); renderer.info.reset(); play && S.cam !== 1 ? world.without(model, () => composer.render()) : composer.render();
+  world.ground.cull(cam); world.look(cam, U.uFocus.value, v1, dt, warmed < 3 && ++warmed); frameN++; if (play && frameN % 3 === 0) hud(); if (play && frameN % 2 === 0) sound.update(dt * 2, truck, S.cam === 1, S.time !== 'Night'); renderer.info.reset(); play && S.cam !== 1 ? world.without(model, () => composer.render()) : composer.render();
 }
 const wx = [0, 0]; let rope, stake; const rm = new THREE.Matrix4(), rq = new THREE.Quaternion(), ra = new THREE.Vector3(), rb = new THREE.Vector3(), rs = new THREE.Vector3(), rup = new THREE.Vector3(0, 1, 0);
 function ropeUpdate() { // winch rope with a little sag until it is loaded
@@ -329,7 +330,7 @@ async function boot(saved) {
   const ready = () => { markers(); makeTopo(); restart(); S.best = store.get(bestKey(), null); $('mnote').textContent = T.cur.note; document.querySelectorAll('[data-m]').forEach(e => e.setAttribute('aria-pressed', e.dataset.m === S.map)); for (const e of document.querySelectorAll('#start [aria-pressed=true]')) { const r = e.parentElement; if (r.scrollWidth > r.clientWidth) r.scrollLeft = e.offsetLeft - r.offsetLeft - 20; } btn($('mjump'), ['Start', ...T.CHECKPOINTS.slice(0, -1).map(c => c.name)], (n, i) => { S.timed = false; S.cp = i; putAt(i ? T.CHECKPOINTS[i - 1].s - 12 : 6); showCP(); pause(false); }); };
   loadMap = async name => { // swap the whole world in place
     S.state = 'load'; S.map = name; store.set('map', name); for (const id of ['menu', 'hud', 'done']) $(id).hidden = true; $('start').hidden = $('bar').hidden = $('load').hidden = false; sound.set(false); const bs = [...$('start').querySelectorAll('button')]; bs.forEach(b => b.disabled = true); progress(0, 'Cutting the trail'); await T.breathe();
-    try { await T.generate(progress, name); progress(.85, 'Planting the forest'); await T.breathe(); T.indexTrees(); T.bakeOcclusion(); world.populate(); refreshWorld(); setTime(S.time); wx[0] = wx[1] = 0; S.state = 'start'; ready(); } finally { bs.forEach(b => b.disabled = false); $('bar').hidden = $('load').hidden = true; } $('go').focus({ preventScroll: true }); setMode(S.mode);
+    try { await T.generate(progress, name); progress(.85, 'Planting the forest'); await T.breathe(); T.indexTrees(); T.bakeOcclusion(); world.populate(); refreshWorld(); setTime(S.time); warmed = 0; wx[0] = wx[1] = 0; S.state = 'start'; ready(); } finally { bs.forEach(b => b.disabled = false); $('bar').hidden = $('load').hidden = true; } $('go').focus({ preventScroll: true }); setMode(S.mode);
   };
   $('modes').innerHTML = '<button data-n="career">Career</button><button data-n="free">Free drive</button>'; [...$('modes').children].forEach(b => b.onclick = () => { if (S.state !== 'start' || S.mode === b.dataset.n) return; setMode(b.dataset.n); applyBuild(myBuild()); });
   $('blist').onclick = e => { const id = e.target.closest('[data-go]')?.dataset.go; if (id) startMission(MISSIONS.find(m => m.id === id)); }; $('bback').onclick = () => { $('board').hidden = true; $('start').hidden = false; setMode('career'); }; $('bgar').onclick = () => { $('board').hidden = true; $('start').hidden = false; openGarage(); };
